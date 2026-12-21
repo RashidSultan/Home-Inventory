@@ -227,6 +227,17 @@ table.t tr.clk{cursor:pointer}table.t tr.clk:hover td{background:var(--surface2)
 .pi:hover{border-color:var(--line2)}.pi.on{border-color:var(--accent)}
 .pi span.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* house */
+.hplan{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+.hcanvas{position:relative;height:calc(100vh - 220px);min-height:480px;display:flex;flex-direction:column}
+.hcanvas svg{flex:1;width:100%;min-height:0;touch-action:none;background:var(--bg2);display:block}
+.hbar-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.hbar-tools .btn.on{background:var(--accent);color:#04141f;border-color:var(--accent)}
+.hhint{position:absolute;left:12px;bottom:10px;right:12px;font-size:.78rem;color:var(--mute);pointer-events:none;text-shadow:0 0 6px var(--bg)}
+.hpanel{display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 220px);overflow:auto;padding-right:2px}
+.hpanel .card{padding:16px;box-shadow:none}.hpanel h4{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin-bottom:12px;display:flex;align-items:center}
+@media (max-width:1100px){.hplan{grid-template-columns:1fr}.hcanvas{height:62vh}.hpanel{max-height:none}}
+
 /* report */
 .report h2{margin:22px 0 8px}
 .report table{width:100%;border-collapse:collapse;font-size:.85rem}
@@ -318,7 +329,7 @@ function loadState() {
   try { const r = localStorage.getItem(LS_KEY); if (r) { const s = JSON.parse(r); return normalize(s); } } catch (e) { console.warn(e); }
   const s = normalize(structuredClone(SEED)); s.updatedAt = 0; return s;
 }
-function normalize(s) { s.rooms ||= []; s.items ||= []; s.renos ||= []; s.layouts ||= {}; s.updatedAt ||= 0; return s; }
+function normalize(s) { s.rooms ||= []; s.items ||= []; s.renos ||= []; s.layouts ||= {}; s.house ||= defaultHouse(); s.updatedAt ||= 0; return s; }
 let S = loadState();
 function persistLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { toast('Browser storage is full', 'bad'); } }
 function commit() { S.updatedAt = Date.now(); persistLocal(); sync.schedule(); }
@@ -345,6 +356,7 @@ const IC = {
   logo: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   dash: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>',
+  plan: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h8M11 3v10M11 13h10M16 13v8"/>',
   hammer: '<path d="m14 13-8.4 8.4a2 2 0 0 1-2.8-2.8L11.2 10"/><path d="m16 16 6-6"/><path d="m8 8 6-6"/><path d="m9 7 8 8"/><path d="m21 11-8-8"/>',
   cube: '<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/>',
   sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
@@ -444,14 +456,14 @@ function updateSyncChip() {
 }
 
 /* ---------- router / shell ---------- */
-const NAV = [['dashboard', 'Dashboard', 'dash'], ['items', 'Inventory', 'box'], ['renovations', 'Renovations', 'hammer'], ['rooms3d', '3D Rooms', 'cube'], ['settings', 'Settings', 'sliders']];
+const NAV = [['dashboard', 'Dashboard', 'dash'], ['items', 'Inventory', 'box'], ['house', 'House', 'plan'], ['renovations', 'Renovations', 'hammer'], ['rooms3d', '3D Rooms', 'cube'], ['settings', 'Settings', 'sliders']];
 const V = { items: { q: '', room: 'all', type: 'all', store: 'all', warr: 'all', sort: 'name', mode: 'cards' }, reno: { status: 'all', room: 'all' }, r3: { room: null, edit: true } };
 const view = () => $('#view');
 function setHeader(title, acts = '', sub = '') { $('#title').textContent = title; $('#subtitle').textContent = sub; $('#topActs').innerHTML = acts; document.title = title + ' · HomeVault'; }
 function buildNav() {
   $('#logo').innerHTML = ic('logo');
   $('#nav').innerHTML = NAV.map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${ic(i)}<span>${l}</span></a>`).join('');
-  $('#tabbar').innerHTML = NAV.map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${ic(i)}<span>${l.replace('Renovations', 'Reno').replace('Inventory', 'Items')}</span></a>`).join('');
+  $('#tabbar').innerHTML = NAV.map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${ic(i)}<span>${l.replace('Renovations', 'Reno').replace('Inventory', 'Items').replace('3D Rooms', '3D').replace('Settings', 'More')}</span></a>`).join('');
 }
 let cleanupView = null;
 function route(keep) {
@@ -459,7 +471,7 @@ function route(keep) {
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   if (cleanupView) { cleanupView(); cleanupView = null; }
   $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === key || (key === 'report' && a.dataset.nav === 'items')));
-  const fn = { dashboard: renderDashboard, items: renderItems, renovations: renderReno, rooms3d: renderRoom3D, settings: renderSettings, report: renderReport }[key] || renderDashboard;
+  const fn = { dashboard: renderDashboard, items: renderItems, house: renderHouse, renovations: renderReno, rooms3d: renderRoom3D, settings: renderSettings, report: renderReport }[key] || renderDashboard;
   if (!keep) window.scrollTo(0, 0);
   fn(params);
 }
@@ -858,15 +870,16 @@ function showR3Msg(html) { const m = $('#r3Msg'); if (!m) return; m.innerHTML = 
 function renderR3Panel() {
   const rid = V.r3.room, lay = layoutOf(rid), p = $('#r3Panel'); if (!p) return;
   const placedIds = new Set((lay?.objects || []).filter(o => o.itemId).map(o => o.itemId));
+  const hr = (() => { const rs = S.house.levels.flatMap(l => l.rooms.filter(r => r.roomId === rid)); const b = rs.length === 1 && bboxOf([rs[0].pts]); return b ? { l: Math.round(b.w * 2) / 2, w: Math.round(b.h * 2) / 2, h: S.house.levels.find(l => l.rooms.includes(rs[0])).ceiling } : null; })();
   const unplaced = S.items.filter(i => i.roomId === rid && !placedIds.has(i.id));
   const others = S.items.filter(i => i.roomId !== rid && !placedIds.has(i.id));
   p.innerHTML = `
   <div class="card"><h4>Room</h4>
     <select class="input" id="r3Room">${S.rooms.map(r => `<option value="${r.id}" ${r.id === rid ? 'selected' : ''}>${r.icon} ${esc(r.name)}</option>`).join('')}</select>
     <h4 style="margin-top:14px">Size in feet</h4>
-    <div class="form3"><label class="f">Length<input class="input" type="number" min="3" max="80" step="0.5" id="r3L" value="${lay?.l ?? 14}"></label><label class="f">Width<input class="input" type="number" min="3" max="80" step="0.5" id="r3W" value="${lay?.w ?? 12}"></label><label class="f">Height<input class="input" type="number" min="6" max="20" step="0.5" id="r3H" value="${lay?.h ?? 8}"></label></div>
+    <div class="form3"><label class="f">Length<input class="input" type="number" min="3" max="80" step="0.5" id="r3L" value="${lay?.l ?? hr?.l ?? 14}"></label><label class="f">Width<input class="input" type="number" min="3" max="80" step="0.5" id="r3W" value="${lay?.w ?? hr?.w ?? 12}"></label><label class="f">Height<input class="input" type="number" min="6" max="20" step="0.5" id="r3H" value="${lay?.h ?? hr?.h ?? 8}"></label></div>
     <button class="btn primary" style="width:100%;margin-top:12px" data-act="r3-build">${lay ? 'Update size' : 'Create 3D room'}</button>
-    <p class="mute sm" style="margin:10px 0 0">${lay ? `${(lay.l * lay.w).toFixed(0)} sq ft · ${(lay.l * lay.w * lay.h).toFixed(0)} cu ft` : 'Length runs along the back wall, width runs front to back.'}</p></div>
+    <p class="mute sm" style="margin:10px 0 0">${lay ? `${(lay.l * lay.w).toFixed(0)} sq ft · ${(lay.l * lay.w * lay.h).toFixed(0)} cu ft` : hr ? 'Sized from your floor plan. Adjust if needed.' : 'Length runs along the back wall, width runs front to back.'}</p></div>
   ${lay ? `
   <div class="card"><h4>Place your items (${unplaced.length})</h4>
     <div class="plist">${unplaced.map(i => `<div class="pi" data-act="r3-place" data-id="${i.id}"><span>${typeEmoji(i)}</span><span class="n">${esc(i.name)}</span><span class="pill info">+ Place</span></div>`).join('') || `<div class="mute sm">${S.items.some(i => i.roomId === rid) ? 'Everything in this room is placed 🎉' : 'No items in this room yet. Add some in Inventory.'}</div>`}</div>
@@ -1081,6 +1094,340 @@ function onUp(e) {
 }
 window.__hv = { get S() { return S; }, R3, actions };
 
+/* ============ House: floor plans, square footage, 3D house ============ */
+const HT = { finished: ['Finished living space', '#5eead4'], unfinished: ['Unfinished / storage', '#fbbf24'], garage: ['Garage', '#94a3b8'], outdoor: ['Porch / deck (not counted)', '#34d399'] };
+const H = { mode: 'plan', level: null, tool: 'select', sel: null, snap: 1, vb: null, draw: null, drag: null, vis: {}, explode: 0, walls: true };
+const HR = { token: 0 };
+
+function defaultHouse() {
+  const mk = (name, below, c) => ({ id: uid('L'), name, below, ceiling: c, rooms: [], outline: null });
+  return { levels: [mk('Basement', true, 8), mk('1st Floor', false, 9), mk('2nd Floor', false, 8), mk('3rd Floor', false, 8)] };
+}
+const curLevel = () => S.house.levels.find(l => l.id === H.level) || S.house.levels[0];
+const findHouseRoom = id => { for (const lv of S.house.levels) { const r = lv.rooms.find(x => x.id === id); if (r) return { lv, r }; } return null; };
+const polyArea = p => Math.abs(p.reduce((a, q, i) => { const n = p[(i + 1) % p.length]; return a + q[0] * n[1] - n[0] * q[1]; }, 0)) / 2;
+function polyCentroid(p) { let a = 0, cx = 0, cy = 0; p.forEach((q, i) => { const n = p[(i + 1) % p.length], f = q[0] * n[1] - n[0] * q[1]; a += f; cx += (q[0] + n[0]) * f; cy += (q[1] + n[1]) * f; }); a /= 2; return Math.abs(a) < 1e-6 ? p[0] : [cx / (6 * a), cy / (6 * a)]; }
+function bboxOf(lists) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; lists.forEach(p => p.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); })); return x0 > x1 ? null : { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 }; }
+const roomCeil = (lv, r) => r.ceiling || lv.ceiling;
+const roomClass = (lv, r) => r.type === 'finished' && roomCeil(lv, r) < 7 ? 'low' : r.type;
+const sq = (n, d = 0) => (n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' sq ft');
+
+function parseFeet(s) {
+  s = String(s).trim().toLowerCase().replace(/feet|foot|ft/g, "'").replace(/inches|inch|in/g, '"').replace(/[′’]/g, "'").replace(/[″”]/g, '"');
+  let m = s.match(/^(\d+(?:\.\d+)?)\s*'\s*(?:(\d+(?:\.\d+)?)\s*"?)?$/); if (m) return +m[1] + (+(m[2] || 0)) / 12;
+  m = s.match(/^(\d+(?:\.\d+)?)\s*"$/); if (m) return +m[1] / 12;
+  m = s.match(/^(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/); if (m) return +m[1] + (+m[2]) / 12;
+  m = s.match(/^(\d+(?:\.\d+)?)$/); return m ? +m[1] : NaN;
+}
+const fmtFt = f => { const t = Math.round(f * 12), ft = Math.floor(t / 12), i = t % 12; return i ? `${ft}′ ${i}″` : `${ft}′`; };
+function levelElevs() {
+  const L = S.house.levels; let g = L.findIndex(l => !l.below); if (g < 0) g = 0; const e = []; e[g] = 0;
+  for (let i = g + 1; i < L.length; i++) e[i] = e[i - 1] + L[i - 1].ceiling + 1;
+  for (let i = g - 1; i >= 0; i--) e[i] = e[i + 1] - (L[i].ceiling + 1);
+  return e;
+}
+function computeAreas() {
+  const rows = []; const t = { finAbove: 0, finBelow: 0, low: 0, unf: 0, gar: 0, out: 0, ansi: 0, ansiHave: 0, ansiNeed: 0 };
+  S.house.levels.forEach(lv => {
+    const a = { lv, fin: 0, low: 0, unf: 0, gar: 0, out: 0, outline: lv.outline ? polyArea(lv.outline) : null };
+    lv.rooms.forEach(r => { const ar = polyArea(r.pts), c = roomClass(lv, r); if (c === 'finished') a.fin += ar; else if (c === 'low') a.low += ar; else if (c === 'unfinished') a.unf += ar; else if (c === 'garage') a.gar += ar; else a.out += ar; });
+    rows.push(a); t.low += a.low; t.unf += a.unf; t.gar += a.gar; t.out += a.out;
+    if (lv.below) t.finBelow += a.fin; else { t.finAbove += a.fin; if (a.fin > 0) { t.ansiNeed++; if (a.outline) { t.ansiHave++; t.ansi += a.outline; } } }
+  });
+  return { rows, t };
+}
+function areaSummaryHtml(compact) {
+  const { rows, t } = computeAreas(); const any = rows.some(r => r.fin || r.gar || r.unf || r.low || r.out);
+  if (!any) return '<div class="mute sm">Draw or add rooms to see square footage.</div>';
+  const ansi = t.ansiNeed && t.ansiHave === t.ansiNeed ? sq(t.ansi) : t.ansiHave ? `${sq(t.ansi)} <span class="mute sm">(${t.ansiHave} of ${t.ansiNeed} floors outlined)</span>` : '—';
+  return `<div class="tablewrap" style="margin-bottom:12px"><table class="t"><thead><tr><th>Level (sq ft)</th><th style="text-align:right">Finished</th><th style="text-align:right">Garage</th><th style="text-align:right">Other</th>${compact ? '' : '<th style="text-align:right">Outer walls</th>'}</tr></thead><tbody>
+    ${rows.map(a => `<tr><td><b>${esc(a.lv.name)}</b>${a.lv.below ? ' <span class="pill">below grade</span>' : ''}</td><td style="text-align:right">${a.fin.toFixed(1)}</td><td style="text-align:right">${a.gar ? a.gar.toFixed(1) : '—'}</td><td style="text-align:right">${(a.unf + a.low + a.out) ? (a.unf + a.low + a.out).toFixed(1) : '—'}</td>${compact ? '' : `<td style="text-align:right">${a.outline ? a.outline.toFixed(1) : '—'}</td>`}</tr>`).join('')}</tbody></table></div>
+  <div class="kv" style="gap:12px 18px;grid-template-columns:1fr 1fr">
+    <div><div class="k">Finished, above grade (inside walls)</div><div class="v"><b>${sq(t.finAbove)}</b></div></div>
+    <div><div class="k">Finished, above grade (outer walls, ANSI-style)</div><div class="v"><b>${ansi}</b></div></div>
+    <div><div class="k">Finished, below grade (basement)</div><div class="v">${sq(t.finBelow)}</div></div>
+    <div><div class="k">Garage</div><div class="v">${sq(t.gar)}</div></div>
+    <div><div class="k">Unfinished / low ceiling / porch</div><div class="v">${sq(t.unf + t.low + t.out)}</div></div>
+    <div><div class="k">All enclosed space (inside walls)</div><div class="v">${sq(t.finAbove + t.finBelow + t.gar + t.unf + t.low)}</div></div></div>
+  ${t.low ? `<p class="sm" style="color:var(--warn)">Some finished rooms have ceilings under 7 ft, so they are not counted as finished living area.</p>` : ''}`;
+}
+
+/* ---------- page shell ---------- */
+function renderHouse() {
+  if (!H.level || !S.house.levels.find(l => l.id === H.level)) H.level = (S.house.levels.find(l => !l.below) || S.house.levels[0]).id;
+  setHeader('House', `<div class="seg"><button data-act="h-mode" data-m="plan" class="${H.mode === 'plan' ? 'on' : ''}" style="font-weight:650">Floor plan</button><button data-act="h-mode" data-m="3d" class="${H.mode === '3d' ? 'on' : ''}" style="font-weight:650">3D house</button></div><a class="btn" href="#/report">${ic('print')} Report</a>`, 'Draw every room, get the square footage, then walk through it in 3D');
+  cleanupView = stopHouse3D;
+  if (H.mode === '3d') renderHouse3D(); else renderPlan();
+}
+actions['h-mode'] = el => { stopHouse3D(); H.mode = el.dataset.m; H.draw = null; renderHouse(); };
+function levelChips(toggle) {
+  return `<div class="chips">${S.house.levels.map(l => toggle
+    ? `<button class="chip ${H.vis[l.id] !== false ? 'on' : ''}" data-act="h3-vis" data-id="${l.id}">${esc(l.name)}</button>`
+    : `<button class="chip ${H.level === l.id ? 'on' : ''}" data-act="h-level" data-id="${l.id}">${esc(l.name)}<b>${l.rooms.length}</b></button>`).join('')}
+    ${toggle ? '' : `<button class="chip" data-act="h-addlevel">+ Level</button>`}</div>`;
+}
+actions['h-level'] = el => { H.level = el.dataset.id; H.sel = null; H.draw = null; H.vb = null; renderPlan(); };
+actions['h-addlevel'] = () => { const n = prompt('Name for the new level', 'Attic'); if (!n) return; const lv = { id: uid('L'), name: n.trim(), below: false, ceiling: 8, rooms: [], outline: null }; S.house.levels.push(lv); H.level = lv.id; commit(); renderPlan(); };
+
+/* ---------- 2D plan editor ---------- */
+function renderPlan() {
+  view().innerHTML = `${levelChips(false)}
+  <div class="hplan"><section class="hcanvas card" style="padding:0;overflow:hidden"><div class="hbar-tools" id="hTools"></div><svg id="planSvg" xmlns="http://www.w3.org/2000/svg"></svg><div class="hhint" id="hHint"></div></section>
+  <aside class="hpanel" id="hPanel"></aside></div>`;
+  buildTools(); bindPlan(); fitPlan(); refreshPlan(); refreshPanel();
+}
+function buildTools() {
+  const t = (k, l, i) => `<button class="btn sm ${H.tool === k ? 'on' : ''}" data-act="h-tool" data-t="${k}">${l}</button>`;
+  $('#hTools').innerHTML = `${t('select', 'Select / move')}${t('room', 'Draw room')}${t('outline', 'Draw outer walls')}${t('door', 'Door')}${t('window', 'Window')}
+    <select class="input" id="hSnap" style="width:auto;padding:5px 8px;font-size:.82rem"><option value="1" ${H.snap === 1 ? 'selected' : ''}>Snap 1 ft</option><option value="0.5" ${H.snap === .5 ? 'selected' : ''}>Snap 6 in</option><option value="0.0833333333" ${H.snap < .1 ? 'selected' : ''}>Snap 1 in</option></select>
+    <span class="right"></span><button class="btn sm" data-act="h-zoom" data-z="0.8">+</button><button class="btn sm" data-act="h-zoom" data-z="1.25">−</button><button class="btn sm" data-act="h-fit">Fit</button>`;
+  $('#hSnap').addEventListener('change', e => { H.snap = parseFloat(e.target.value); });
+  const hint = { select: 'Drag a room to move it, drag a corner to reshape, drag empty space to pan, scroll to zoom.', room: 'Click each corner of the room. Click the first corner (or double-click) to finish. Hold Shift for square corners. Esc cancels.', outline: 'Click around the OUTSIDE face of the finished living area (leave the garage out). Click the first corner to finish.', door: 'Click a wall of a room to add a door.', window: 'Click a wall of a room to add a window.' }[H.tool];
+  $('#hHint').textContent = hint;
+}
+actions['h-tool'] = el => { H.tool = el.dataset.t; H.draw = null; buildTools(); refreshPlan(); };
+actions['h-fit'] = () => { fitPlan(); refreshPlan(); };
+actions['h-zoom'] = el => { const f = parseFloat(el.dataset.z), vb = H.vb, cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2; vb.w *= f; vb.h *= f; vb.x = cx - vb.w / 2; vb.y = cy - vb.h / 2; refreshPlan(); };
+function fitPlan() {
+  const svg = $('#planSvg'), lv = curLevel(); const lists = [...lv.rooms.map(r => r.pts)]; if (lv.outline) lists.push(lv.outline);
+  const bb = bboxOf(lists) || { x0: 0, y0: 0, w: 40, h: 30 }; const pad = Math.max(bb.w, bb.h, 20) * .12;
+  const w = bb.w + pad * 2, h = bb.h + pad * 2, ar = (svg.clientWidth || 800) / (svg.clientHeight || 600);
+  let W = w, Hh = h; if (W / Hh < ar) W = Hh * ar; else Hh = W / ar;
+  H.vb = { x: bb.x0 + bb.w / 2 - W / 2, y: bb.y0 + bb.h / 2 - Hh / 2, w: W, h: Hh };
+}
+function syncAspect() { const svg = $('#planSvg'), ar = svg.clientWidth / Math.max(svg.clientHeight, 1); if (!ar) return; const vb = H.vb, cy = vb.y + vb.h / 2; vb.h = vb.w / ar; vb.y = cy - vb.h / 2; }
+function refreshPlan() {
+  const svg = $('#planSvg'); if (!svg || !H.vb) return; syncAspect(); const vb = H.vb;
+  svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const lv = curLevel(), u = vb.w / 100; const idx = S.house.levels.indexOf(lv), below = S.house.levels[idx - 1] || S.house.levels[idx + 1];
+  const minor = vb.w > 120 ? 5 : 1, major = vb.w > 120 ? 20 : 5;
+  const sw = (n) => `stroke-width="${n * u / 6}"`;
+  let s = `<defs><pattern id="gMin" width="${minor}" height="${minor}" patternUnits="userSpaceOnUse"><path d="M${minor} 0H0V${minor}" fill="none" stroke="var(--line2)" ${sw(.35)} opacity=".35"/></pattern><pattern id="gMaj" width="${major}" height="${major}" patternUnits="userSpaceOnUse"><path d="M${major} 0H0V${major}" fill="none" stroke="var(--line2)" ${sw(.7)} opacity=".7"/></pattern></defs>
+  <rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="url(#gMin)"/><rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="url(#gMaj)"/>`;
+  if (below && below !== lv) s += below.rooms.map(r => `<polygon points="${r.pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="var(--mute)" ${sw(1)} stroke-dasharray="${u * .6} ${u * .6}" opacity=".45"/>`).join('');
+  if (lv.outline) s += `<polygon data-outline="1" points="${lv.outline.map(p => p.join(',')).join(' ')}" fill="rgba(96,165,250,.05)" stroke="#60a5fa" ${sw(1.6)} stroke-dasharray="${u * 1.2} ${u * .6}" style="cursor:move"/>`;
+  lv.rooms.forEach(r => {
+    const c = HT[r.type][1], on = H.sel === r.id, cls = roomClass(lv, r), ctr = polyCentroid(r.pts), ar = polyArea(r.pts);
+    s += `<polygon data-room="${r.id}" points="${r.pts.map(p => p.join(',')).join(' ')}" fill="${c}" fill-opacity="${on ? .38 : .2}" stroke="${on ? '#fff' : c}" ${sw(on ? 1.8 : 1.3)} stroke-linejoin="round" style="cursor:${H.tool === 'select' ? 'move' : 'crosshair'}"/>`;
+    (r.openings || []).forEach(o => { const a = r.pts[o.edge], b = r.pts[(o.edge + 1) % r.pts.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], p = [a[0] + (b[0] - a[0]) * o.t, a[1] + (b[1] - a[1]) * o.t], h = o.w / 2; s += `<line x1="${p[0] - d[0] * h}" y1="${p[1] - d[1] * h}" x2="${p[0] + d[0] * h}" y2="${p[1] + d[1] * h}" stroke="${o.kind === 'door' ? '#f59e0b' : '#38bdf8'}" ${sw(o.kind === 'door' ? 3.4 : 2.6)} stroke-linecap="butt" pointer-events="none"/>`; });
+    s += `<text x="${ctr[0]}" y="${ctr[1]}" text-anchor="middle" font-size="${u * 2}" font-weight="700" fill="var(--text)" pointer-events="none">${esc(r.name)}</text><text x="${ctr[0]}" y="${ctr[1] + u * 2.3}" text-anchor="middle" font-size="${u * 1.6}" fill="var(--mute)" pointer-events="none">${ar.toFixed(1)} sq ft${cls === 'low' ? ' · low ceiling' : ''}</text>`;
+  });
+  const sr = lv.rooms.find(r => r.id === H.sel);
+  if (sr) { sr.pts.forEach((p, i) => { const q = sr.pts[(i + 1) % sr.pts.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < .5) return; s += `<text x="${(p[0] + q[0]) / 2}" y="${(p[1] + q[1]) / 2 - u * .9}" text-anchor="middle" font-size="${u * 1.45}" fill="#fff" stroke="rgba(0,0,0,.6)" stroke-width="${u * .35}" paint-order="stroke" pointer-events="none">${fmtFt(L)}</text>`; });
+    sr.pts.forEach((p, i) => s += `<circle data-room="${sr.id}" data-v="${i}" cx="${p[0]}" cy="${p[1]}" r="${u * 1.1}" fill="#fff" stroke="var(--accent2)" ${sw(1.5)} style="cursor:grab"/>`); }
+  if (H.tool === 'select' && lv.outline && H.selOutline) lv.outline.forEach((p, i) => s += `<circle data-outline="1" data-v="${i}" cx="${p[0]}" cy="${p[1]}" r="${u * 1.1}" fill="#fff" stroke="#60a5fa" ${sw(1.5)} style="cursor:grab"/>`);
+  if (H.draw) { const d = H.draw, pts = d.cur ? [...d.pts, d.cur] : d.pts; s += `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="${H.draw.kind === 'room' ? 'rgba(94,234,212,.15)' : 'none'}" stroke="${d.kind === 'room' ? '#5eead4' : '#60a5fa'}" ${sw(1.6)} stroke-dasharray="${u * .8} ${u * .5}" pointer-events="none"/>`;
+    d.pts.forEach((p, i) => s += `<circle cx="${p[0]}" cy="${p[1]}" r="${u * (i === 0 ? 1.3 : .8)}" fill="${i === 0 ? '#fff' : '#5eead4'}" pointer-events="none"/>`);
+    if (d.cur && d.pts.length) { const a = d.pts[d.pts.length - 1], L = Math.hypot(d.cur[0] - a[0], d.cur[1] - a[1]); s += `<text x="${(a[0] + d.cur[0]) / 2}" y="${(a[1] + d.cur[1]) / 2 - u}" text-anchor="middle" font-size="${u * 1.6}" fill="var(--text)" pointer-events="none">${fmtFt(L)}</text>`; } }
+  svg.innerHTML = s;
+}
+function svgPt(e) { const svg = $('#planSvg'), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const m = pt.matrixTransform(svg.getScreenCTM().inverse()); return [m.x, m.y]; }
+function snapPt(p, skip) {
+  const st = H.snap; let q = [Math.round(p[0] / st) * st, Math.round(p[1] / st) * st]; const r = H.vb.w / 55, lv = curLevel(); let best = null, bd = r;
+  const all = [...lv.rooms.flatMap(rm => rm.pts.map((v, i) => ({ v, k: rm.id + ':' + i }))), ...(lv.outline ? lv.outline.map((v, i) => ({ v, k: 'o:' + i })) : [])];
+  const idx = S.house.levels.indexOf(lv); const nb = S.house.levels[idx - 1]; if (nb && nb !== lv) nb.rooms.forEach(rm => rm.pts.forEach((v, i) => all.push({ v, k: 'n' + rm.id + i })));
+  all.forEach(a => { if (a.k === skip) return; const d = Math.hypot(a.v[0] - p[0], a.v[1] - p[1]); if (d < bd) { bd = d; best = a.v; } });
+  return best ? [best[0], best[1]] : q;
+}
+function bindPlan() {
+  const svg = $('#planSvg'); const lv = () => curLevel();
+  svg.addEventListener('pointerdown', e => {
+    if (e.button && e.button !== 0) return; const p = svgPt(e), t = e.target;
+    if (H.tool === 'room' || H.tool === 'outline') {
+      let q = snapPt(p); const d = H.draw || (H.draw = { kind: H.tool, pts: [], cur: null });
+      if (e.shiftKey && d.pts.length) { const a = d.pts[d.pts.length - 1]; Math.abs(q[0] - a[0]) > Math.abs(q[1] - a[1]) ? q[1] = a[1] : q[0] = a[0]; }
+      if (d.pts.length >= 3 && Math.hypot(q[0] - d.pts[0][0], q[1] - d.pts[0][1]) < H.vb.w / 70) { closeDraw(); return; }
+      d.pts.push(q); refreshPlan(); return;
+    }
+    if (H.tool === 'door' || H.tool === 'window') { addOpening(p); return; }
+    svg.setPointerCapture(e.pointerId);
+    if (t.dataset.v !== undefined) { const isO = t.dataset.outline; H.drag = { type: 'vertex', outline: !!isO, room: t.dataset.room, i: +t.dataset.v, moved: false }; }
+    else if (t.dataset.room) { H.sel = t.dataset.room; H.selOutline = false; const r = lv().rooms.find(x => x.id === H.sel); H.drag = { type: 'move', outline: false, room: H.sel, start: snapPt(p), orig: r.pts.map(q => [...q]), moved: false }; refreshPanel(); }
+    else if (t.dataset.outline) { H.selOutline = true; H.sel = null; H.drag = { type: 'move', outline: true, start: snapPt(p), orig: lv().outline.map(q => [...q]), moved: false }; refreshPanel(); }
+    else { const had = H.sel || H.selOutline; H.sel = null; H.selOutline = false; H.drag = { type: 'pan', cx: e.clientX, cy: e.clientY, vb0: { ...H.vb }, moved: false }; if (had) refreshPanel(); }
+    refreshPlan();
+  });
+  svg.addEventListener('pointermove', e => {
+    const p = svgPt(e);
+    if (H.draw) { let q = snapPt(p); const d = H.draw; if (e.shiftKey && d.pts.length) { const a = d.pts[d.pts.length - 1]; Math.abs(q[0] - a[0]) > Math.abs(q[1] - a[1]) ? q[1] = a[1] : q[0] = a[0]; } d.cur = q; refreshPlan(); return; }
+    const d = H.drag; if (!d) return; d.moved = true;
+    if (d.type === 'pan') { const sc = d.vb0.w / svg.clientWidth; H.vb.x = d.vb0.x - (e.clientX - d.cx) * sc; H.vb.y = d.vb0.y - (e.clientY - d.cy) * sc; }
+    else if (d.type === 'vertex') { const pts = d.outline ? lv().outline : lv().rooms.find(r => r.id === d.room).pts; pts[d.i] = snapPt(p, (d.outline ? 'o:' : d.room + ':') + d.i); }
+    else if (d.type === 'move') { const q = snapPt(p), dx = q[0] - d.start[0], dy = q[1] - d.start[1], tgt = d.outline ? lv().outline : lv().rooms.find(r => r.id === d.room).pts; tgt.forEach((pt, i) => { pt[0] = d.orig[i][0] + dx; pt[1] = d.orig[i][1] + dy; }); }
+    refreshPlan();
+  });
+  const up = () => { const d = H.drag; H.drag = null; if (d && d.moved && d.type !== 'pan') { commit(); refreshPanel(); } };
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  svg.addEventListener('dblclick', () => { if (H.draw) closeDraw(true); });
+  svg.addEventListener('wheel', e => { e.preventDefault(); const f = e.deltaY > 0 ? 1.12 : 1 / 1.12, p = svgPt(e), vb = H.vb; vb.x = p[0] - (p[0] - vb.x) * f; vb.y = p[1] - (p[1] - vb.y) * f; vb.w *= f; vb.h *= f; refreshPlan(); }, { passive: false });
+  R_keys();
+}
+function R_keys() {
+  if (H.keyfn) window.removeEventListener('keydown', H.keyfn);
+  H.keyfn = e => {
+    if (location.hash.split('?')[0] !== '#/house' || H.mode !== 'plan' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+    if (e.key === 'Escape' && H.draw) { H.draw = null; refreshPlan(); }
+    else if (e.key === 'Enter' && H.draw) closeDraw();
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && H.sel) { e.preventDefault(); deleteRoom(H.sel); }
+  };
+  window.addEventListener('keydown', H.keyfn);
+}
+function closeDraw(fromDbl) {
+  const d = H.draw; if (!d) return; const pts = d.pts.filter((p, i) => !i || Math.hypot(p[0] - d.pts[i - 1][0], p[1] - d.pts[i - 1][1]) > 1e-6);
+  if (pts.length < 3) { if (!fromDbl) toast('A room needs at least 3 corners', 'bad'); H.draw = null; refreshPlan(); return; }
+  const lv = curLevel(); H.draw = null;
+  if (d.kind === 'outline') { lv.outline = pts; H.selOutline = true; H.sel = null; toast('Outer walls saved'); }
+  else { const r = { id: uid('hr_'), name: `Room ${lv.rooms.length + 1}`, type: 'finished', roomId: '', ceiling: null, pts, openings: [] }; lv.rooms.push(r); H.sel = r.id; H.selOutline = false; }
+  H.tool = 'select'; commit(); buildTools(); refreshPlan(); refreshPanel();
+}
+function addOpening(p) {
+  const lv = curLevel(); let best = null, bd = H.vb.w / 25;
+  lv.rooms.forEach(r => r.pts.forEach((a, i) => { const b = r.pts[(i + 1) % r.pts.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1; let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2; t = Math.max(0, Math.min(1, t)); const d = Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t)); if (d < bd) { bd = d; best = { r, i, t }; } }));
+  if (!best) { toast('Click closer to a wall', 'bad'); return; }
+  (best.r.openings ||= []).push({ id: uid('op_'), kind: H.tool, edge: best.i, t: best.t, w: H.tool === 'door' ? 3 : 3.5 });
+  H.sel = best.r.id; commit(); refreshPlan(); refreshPanel();
+}
+function deleteRoom(id) { const lv = curLevel(); lv.rooms = lv.rooms.filter(r => r.id !== id); if (H.sel === id) H.sel = null; commit(); refreshPlan(); refreshPanel(); }
+
+/* ---------- side panel ---------- */
+function refreshPanel() {
+  const p = $('#hPanel'); if (!p) return; const lv = curLevel(); const r = lv.rooms.find(x => x.id === H.sel);
+  p.innerHTML = `
+  ${r ? roomCardHtml(lv, r) : `<div class="card"><h4>${esc(lv.name)}</h4>
+    <div class="form" style="grid-template-columns:1fr 1fr"><label class="f">Level name<input class="input" data-hf="lv-name" value="${esc(lv.name)}"></label><label class="f">Ceiling height (ft)<input class="input" type="number" step="0.25" min="5" max="20" data-hf="lv-ceil" value="${lv.ceiling}"></label></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:.9rem"><input type="checkbox" data-hf="lv-below" ${lv.below ? 'checked' : ''}> Below grade (basement)</label>
+    ${lv.outline ? `<div class="sm" style="margin-top:10px">Outer walls: <b>${sq(polyArea(lv.outline), 1)}</b> <button class="btn ghost sm" data-act="h-rmoutline">Remove</button></div>` : `<p class="mute sm" style="margin:10px 0 0">Use <b>Draw outer walls</b> to trace the outside of the finished space. That gives the ANSI-style number.</p>`}
+    <div style="margin-top:12px"><button class="btn danger sm" data-act="h-dellevel">${ic('trash')} Delete this level</button></div></div>`}
+  <div class="card"><h4>Add rooms by size</h4><textarea class="input" id="hBulk" rows="4" placeholder="One per line, e.g.&#10;Kitchen 12x14&#10;Primary bedroom 14'6 x 16&#10;Hall 4 x 18"></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px"><select class="input" id="hBulkType">${Object.entries(HT).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select><button class="btn primary" data-act="h-bulk">Add</button></div></div>
+  <div class="card"><h4>Square footage</h4>${areaSummaryHtml(true)}<p class="mute sm" style="margin:0">Inside-wall figures come from the rooms you drew. ANSI Z765 is measured on the <b>outside</b> of the finished living area, so trace the outer walls on each floor for that number.</p></div>`;
+}
+function roomCardHtml(lv, r) {
+  const ar = polyArea(r.pts), per = r.pts.reduce((a, q, i) => { const n = r.pts[(i + 1) % r.pts.length]; return a + Math.hypot(n[0] - q[0], n[1] - q[1]); }, 0);
+  const inv = S.items.filter(i => i.roomId === r.roomId && r.roomId);
+  return `<div class="card"><h4>${esc(r.name)} <span class="right mute" style="text-transform:none">${ar.toFixed(1)} sq ft</span></h4>
+    <div class="form" style="grid-template-columns:1fr 1fr"><label class="f full">Name<input class="input" data-hf="r-name" value="${esc(r.name)}"></label>
+    <label class="f">Type<select class="input" data-hf="r-type">${Object.entries(HT).map(([k, v]) => `<option value="${k}" ${r.type === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>
+    <label class="f">Ceiling (ft)<input class="input" type="number" step="0.25" min="5" max="20" data-hf="r-ceil" value="${r.ceiling ?? ''}" placeholder="${lv.ceiling}"></label>
+    <label class="f full">Linked inventory room<select class="input" data-hf="r-link"><option value="">— none —</option>${S.rooms.map(x => `<option value="${x.id}" ${r.roomId === x.id ? 'selected' : ''}>${x.icon} ${esc(x.name)}</option>`).join('')}</select></label></div>
+    <div class="subh">Wall lengths <span class="right mute" style="text-transform:none;letter-spacing:0">perimeter ${fmtFt(per)}</span></div>
+    <div class="form3" style="grid-template-columns:repeat(2,1fr)">${r.pts.map((p, i) => { const q = r.pts[(i + 1) % r.pts.length]; return `<label class="f">Wall ${i + 1}<input class="input" data-hf="r-edge" data-i="${i}" value="${fmtFt(Math.hypot(q[0] - p[0], q[1] - p[1]))}"></label>`; }).join('')}</div>
+    <p class="mute sm" style="margin:8px 0 0">Type feet and inches, like 12' 6" or 12.5, then press Enter.</p>
+    ${(r.openings || []).length ? `<div class="subh">Doors &amp; windows</div>${r.openings.map(o => `<div class="task"><span>${o.kind === 'door' ? '🚪 Door' : '🪟 Window'} on wall ${o.edge + 1}</span><input class="input" style="width:80px;margin-left:auto" data-hf="o-w" data-id="${o.id}" value="${fmtFt(o.w)}"><button class="btn ghost sm" data-act="h-delop" data-id="${o.id}">${ic('x')}</button></div>`).join('')}` : ''}
+    ${r.roomId ? `<div class="sm mute" style="margin-top:12px">${inv.length} inventory item${inv.length === 1 ? '' : 's'} here · ${money(sum(inv.map(i => i.price)))}</div>` : ''}
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">${r.roomId ? `<a class="btn sm" href="#/rooms3d?room=${r.roomId}">${ic('cube')} Arrange items</a>` : ''}<button class="btn danger sm" data-act="h-delroom">${ic('trash')} Delete room</button></div></div>`;
+}
+document.addEventListener('change', e => {
+  const el = e.target.closest?.('[data-hf]'); if (!el || !$('#hPanel')) return; const lv = curLevel(), r = lv.rooms.find(x => x.id === H.sel), k = el.dataset.hf, v = el.value;
+  if (k === 'lv-name') lv.name = v.trim() || lv.name; else if (k === 'lv-ceil') lv.ceiling = Math.max(5, parseFloat(v) || 8); else if (k === 'lv-below') lv.below = el.checked;
+  else if (r && k === 'r-name') r.name = v.trim() || r.name; else if (r && k === 'r-type') r.type = v; else if (r && k === 'r-ceil') r.ceiling = v === '' ? null : parseFloat(v);
+  else if (r && k === 'r-link') r.roomId = v;
+  else if (r && k === 'r-edge') { const L = parseFeet(v); if (isNaN(L) || L < .25) { toast('Could not read that length', 'bad'); refreshPanel(); return; } setEdge(r, +el.dataset.i, L); }
+  else if (r && k === 'o-w') { const o = r.openings.find(x => x.id === el.dataset.id), w = parseFeet(v); if (o && !isNaN(w)) o.w = Math.max(.5, w); }
+  commit(); if (k === 'lv-name') { renderPlan(); return; } refreshPlan(); refreshPanel();
+});
+function setEdge(r, i, L) {
+  const n = r.pts.length, a = r.pts[i], b = r.pts[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], delta = L - len;
+  const proj = q => (q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1], pb = proj(b);
+  r.pts.forEach(q => { if (proj(q) >= pb - 1e-6) { q[0] += u[0] * delta; q[1] += u[1] * delta; } });
+}
+actions['h-delroom'] = async () => { const r = curLevel().rooms.find(x => x.id === H.sel); if (r && await confirmBox(`Delete “${r.name}”?`)) deleteRoom(r.id); };
+actions['h-delop'] = el => { const r = curLevel().rooms.find(x => x.id === H.sel); r.openings = r.openings.filter(o => o.id !== el.dataset.id); commit(); refreshPlan(); refreshPanel(); };
+actions['h-rmoutline'] = () => { curLevel().outline = null; H.selOutline = false; commit(); refreshPlan(); refreshPanel(); };
+actions['h-dellevel'] = async () => { const lv = curLevel(); if (S.house.levels.length < 2) { toast('Keep at least one level', 'bad'); return; } if (!(await confirmBox(`Delete “${lv.name}” and its ${lv.rooms.length} rooms?`))) return; S.house.levels = S.house.levels.filter(l => l.id !== lv.id); H.level = null; commit(); renderHouse(); };
+actions['h-bulk'] = () => {
+  const lv = curLevel(), type = $('#hBulkType').value, lines = $('#hBulk').value.split('\n').map(s => s.trim()).filter(Boolean); if (!lines.length) return;
+  const bb = bboxOf(lv.rooms.map(r => r.pts)); let x = bb ? bb.x1 + 2 : 0, y = bb ? bb.y0 : 0, rowH = 0, added = 0; const startX = x;
+  for (const ln of lines) {
+    const m = ln.match(/^(.*?)[\s,:\-–]*([\d.'"′″\s]+?)\s*[x×*]\s*([\d.'"′″\s]+?)\s*$/i); const name = (m && m[1].trim()) || `Room ${lv.rooms.length + 1}`; if (!m) { toast(`Could not read “${ln}”. Use a format like Kitchen 12x14`, 'bad'); continue; }
+    const w = parseFeet(m[2]), h = parseFeet(m[3]); if (isNaN(w) || isNaN(h) || w <= 0 || h <= 0) { toast(`Could not read the size in “${ln}”`, 'bad'); continue; }
+    if (x - startX + w > 45) { x = startX; y += rowH + 1; rowH = 0; }
+    const gt = /garage/i.test(name) ? 'garage' : /porch|deck|patio/i.test(name) ? 'outdoor' : /storage|utility|mechanical|crawl|attic/i.test(name) ? 'unfinished' : type; const r = { id: uid('hr_'), name, type: gt, roomId: (S.rooms.find(z => z.name.toLowerCase() === name.toLowerCase()) || {}).id || '', ceiling: null, pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], openings: [] };
+    lv.rooms.push(r); x += w + 1; rowH = Math.max(rowH, h); added++; H.sel = r.id;
+  }
+  if (added) { commit(); fitPlan(); refreshPlan(); refreshPanel(); toast(`${added} room${added > 1 ? 's' : ''} added. Drag them into place.`); }
+};
+
+/* ---------- 3D house ---------- */
+function renderHouse3D() {
+  view().innerHTML = `${levelChips(true)}<div class="r3" style="grid-template-columns:1fr;height:calc(100vh - 210px);min-height:460px"><section class="r3-stage"><div id="r3Canvas"></div><div class="r3-toolbar" id="hTool3"></div><div class="r3-info" id="hInfo"></div><div class="r3-msg" id="hMsg"></div><div class="r3-hint">Drag to orbit · scroll to zoom · click a room for details</div></section></div>`;
+  const has = S.house.levels.some(l => l.rooms.length);
+  if (!has) { $('#hMsg').innerHTML = '<div><div style="font-size:3rem">🏠</div><h3 style="color:var(--text);margin:8px 0">Nothing to show yet</h3><p>Add rooms in the <b>Floor plan</b> tab first,<br>then come back to see your house in 3D.</p></div>'; $('#hMsg').classList.add('show'); return; }
+  startHouse3D();
+}
+actions['h3-vis'] = el => { H.vis[el.dataset.id] = H.vis[el.dataset.id] === false; el.classList.toggle('on', H.vis[el.dataset.id] !== false); buildHouseScene(); };
+function house3dToolbar() {
+  $('#hTool3').innerHTML = `<button class="btn sm" data-act="h3-view" data-v="iso">3D</button><button class="btn sm" data-act="h3-view" data-v="top">Top</button><button class="btn sm ${H.walls ? 'on' : ''}" data-act="h3-walls">Walls</button>
+    <label class="btn sm" style="gap:8px">Explode <input type="range" min="0" max="12" step="0.5" value="${H.explode}" id="hExp" style="width:90px"></label>`;
+  $('#hExp').addEventListener('input', e => { H.explode = parseFloat(e.target.value); buildHouseScene(); });
+}
+actions['h3-view'] = el => houseCamera(el.dataset.v);
+actions['h3-walls'] = el => { H.walls = !H.walls; el.classList.toggle('on', H.walls); buildHouseScene(); };
+async function startHouse3D() {
+  const token = ++HR.token;
+  if (!R3.T) { try { R3.T = await import('three'); R3.OC = (await import('three/addons/controls/OrbitControls.js')).OrbitControls; } catch (e) { console.error(e); if (token === HR.token) { $('#hMsg').innerHTML = '<div><div style="font-size:2.6rem">📡</div><h3 style="color:var(--text)">Could not load the 3D engine</h3><p>It loads from a CDN, so connect to the internet and reload.</p></div>'; $('#hMsg').classList.add('show'); } return; } }
+  if (token !== HR.token || !$('#r3Canvas')) return;
+  const T = R3.T, host = $('#r3Canvas'); const renderer = new T.WebGLRenderer({ antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); host.appendChild(renderer.domElement);
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(42, 1, .5, 2000), controls = new R3.OC(camera, renderer.domElement); controls.enableDamping = true; controls.maxPolarAngle = Math.PI / 2 - .02;
+  scene.add(new T.HemisphereLight(0xffffff, 0x556070, 1.15)); const sun = new T.DirectionalLight(0xffffff, 1.1); sun.position.set(60, 120, 40); scene.add(sun);
+  Object.assign(HR, { renderer, scene, camera, controls, group: new T.Group(), ray: new T.Raycaster(), floors: [] }); scene.add(HR.group);
+  buildHouseScene(); houseCamera('iso'); house3dToolbar();
+  const cv = renderer.domElement; let down = null;
+  cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+  cv.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return; const r = cv.getBoundingClientRect(); HR.ray.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera); const h = HR.ray.intersectObjects(HR.floors, false)[0]; selectHouseRoom(h ? h.object.userData.room : null); down = null; });
+  HR.ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }); HR.ro.observe(host);
+  const loop = () => { HR.raf = requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); }; loop();
+}
+function stopHouse3D() {
+  HR.token++; if (H.keyfn) { window.removeEventListener('keydown', H.keyfn); H.keyfn = null; }
+  if (HR.raf) cancelAnimationFrame(HR.raf); HR.raf = 0; HR.ro?.disconnect(); HR.ro = null;
+  if (HR.renderer) { HR.controls.dispose(); HR.scene.traverse(o => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m?.dispose()); }); HR.renderer.dispose(); HR.renderer.domElement.remove(); }
+  HR.renderer = HR.scene = HR.camera = HR.controls = null; HR.floors = []; HR.selRoom = null;
+}
+function houseBBox() { return bboxOf(S.house.levels.flatMap(l => l.rooms.map(r => r.pts))) || { x0: 0, y0: 0, w: 30, h: 30 }; }
+function houseCamera(k) {
+  const bb = houseBBox(), cx = bb.x0 + bb.w / 2, cz = bb.y0 + bb.h / 2, m = Math.max(bb.w, bb.h, 20), tall = S.house.levels.length * 9, c = HR.camera;
+  HR.controls.target.set(cx, tall / 4, cz);
+  if (k === 'top') c.position.set(cx, m * 1.8 + tall, cz + .01); else c.position.set(cx + m * .85, m * .8 + tall * .8, cz + m * 1.2);
+  HR.controls.update();
+}
+function buildHouseScene() {
+  if (!HR.renderer) return; const T = R3.T, g = HR.group;
+  while (g.children.length) { const c = g.children.pop(); c.traverse(o => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m?.dispose()); }); }
+  HR.floors = []; const elev = levelElevs(), th = .33;
+  S.house.levels.forEach((lv, li) => {
+    if (H.vis[lv.id] === false) return; const lg = new T.Group(); lg.position.y = elev[li] + H.explode * li; g.add(lg);
+    lv.rooms.forEach(r => {
+      const sh = new T.Shape(r.pts.map(p => new T.Vector2(p[0], p[1]))), geo = new T.ShapeGeometry(sh); geo.rotateX(Math.PI / 2);
+      const m = new T.Mesh(geo, new T.MeshStandardMaterial({ color: HT[r.type][1], side: T.DoubleSide, roughness: .9, emissive: HR.selRoom === r.id ? 0x2dd4bf : 0x000000, emissiveIntensity: HR.selRoom === r.id ? .55 : 0, transparent: true, opacity: .92 }));
+      m.position.y = .02; m.userData.room = r.id; lg.add(m); HR.floors.push(m);
+    });
+    if (!H.walls) return;
+    const segs = new Map(), key = (a, b) => { const f = n => Math.round(n * 50) / 50; const A = [f(a[0]), f(a[1])], B = [f(b[0]), f(b[1])]; return (A[0] < B[0] || (A[0] === B[0] && A[1] <= B[1])) ? [A, B] : [B, A]; };
+    lv.rooms.forEach(r => r.pts.forEach((a, i) => {
+      const b = r.pts[(i + 1) % r.pts.length]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < .2) return; const [A, B] = key(a, b), k = A.join() + '|' + B.join(); let s = segs.get(k); if (!s) segs.set(k, s = { A, B, ops: [] });
+      (r.openings || []).filter(o => o.edge === i).forEach(o => { const P = [a[0] + (b[0] - a[0]) * o.t, a[1] + (b[1] - a[1]) * o.t]; s.ops.push({ kind: o.kind, c: Math.hypot(P[0] - A[0], P[1] - A[1]), w: o.w }); });
+    }));
+    const h = lv.ceiling, wallMat = new T.MeshStandardMaterial({ color: getCfg().theme === 'light' ? 0xdfe6f3 : 0x9fb2d4, transparent: true, opacity: .5, depthWrite: false, roughness: 1 });
+    segs.forEach(s => {
+      const dx = s.B[0] - s.A[0], dz = s.B[1] - s.A[1], len = Math.hypot(dx, dz), sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(len, 0); sh.lineTo(len, h); sh.lineTo(0, h); sh.closePath();
+      s.ops.forEach(o => { const u0 = Math.max(.15, o.c - o.w / 2), u1 = Math.min(len - .15, o.c + o.w / 2), v0 = o.kind === 'door' ? .02 : 3, v1 = Math.min(h - .3, o.kind === 'door' ? 6.7 : 6.5); if (u1 - u0 < .3 || v1 <= v0) return; const p = new T.Path(); p.moveTo(u0, v0); p.lineTo(u1, v0); p.lineTo(u1, v1); p.lineTo(u0, v1); p.closePath(); sh.holes.push(p); });
+      const geo = new T.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false }); geo.translate(0, 0, -th / 2);
+      const w = new T.Mesh(geo, wallMat); w.position.set(s.A[0], 0, s.A[1]); w.rotation.y = Math.atan2(-dz, dx); lg.add(w);
+      const ed = new T.LineSegments(new T.EdgesGeometry(geo, 40), new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .25 })); ed.position.copy(w.position); ed.rotation.copy(w.rotation); lg.add(ed);
+    });
+  });
+}
+function selectHouseRoom(id) {
+  HR.selRoom = id; buildHouseScene(); const box = $('#hInfo'); const f = id && findHouseRoom(id); if (!f) { box.classList.remove('show'); return; }
+  const { lv, r } = f, inv = r.roomId ? S.items.filter(i => i.roomId === r.roomId) : [];
+  box.innerHTML = `<button class="btn ghost sm x" data-act="h3-close">${ic('x')}</button><h4>${esc(r.name)}</h4><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="pill info">${esc(lv.name)}</span><span class="pill">${HT[r.type][0]}</span></div>
+    <div class="sm" style="line-height:1.7"><b>${polyArea(r.pts).toFixed(1)} sq ft</b> · ceiling ${roomCeil(lv, r)} ft${r.roomId ? `<br>${inv.length} inventory item${inv.length === 1 ? '' : 's'} · ${money(sum(inv.map(i => i.price)))}` : ''}</div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${r.roomId ? `<a class="btn sm primary" href="#/rooms3d?room=${r.roomId}">${ic('cube')} Arrange items</a><a class="btn sm" href="#/items?room=${r.roomId}">Items</a>` : '<span class="mute sm">Link this room to an inventory room in the Floor plan tab to see its items.</span>'}</div>`;
+  box.classList.add('show');
+}
+actions['h3-close'] = () => selectHouseRoom(null);
+
 /* ============ Settings, export, report ============ */
 const RULES = `{
   "rules": {
@@ -1174,7 +1521,7 @@ actions['exp-xlsx'] = async () => {
 function renderReport() {
   setHeader('Insurance report', `<button class="btn primary no-print" data-act="print">${ic('print')} Print / Save PDF</button>`, 'A room-by-room record of everything you own');
   const total = sum(S.items.map(i => i.price));
-  view().innerHTML = `<div class="report"><p class="mute">Generated ${fmtDate(todayISO())} · ${S.items.length} items · Total purchase value <b>${money2(total)}</b></p>
+  view().innerHTML = `<div class="report"><h2 style="margin-top:0">Square footage</h2>${areaSummaryHtml(false)}<p class="mute sm">Measured by the owner from the floor plans in HomeVault. Approximate, for personal records. Finished above-grade area is normally reported from the outside walls (ANSI Z765).</p><p class="mute">Generated ${fmtDate(todayISO())} · ${S.items.length} items · Total purchase value <b>${money2(total)}</b></p>
   ${S.rooms.map(r => { const its = S.items.filter(i => i.roomId === r.id); if (!its.length) return ''; return `<h2>${r.icon} ${esc(r.name)} <span class="mute sm">· ${money2(sum(its.map(i => i.price)))}</span></h2>
     <table><thead><tr><th>Item</th><th>Model</th><th>Serial</th><th>Purchased</th><th>Store</th><th>Warranty</th><th style="text-align:right">Price</th></tr></thead><tbody>${its.map(i => `<tr><td><b>${esc(i.name)}</b><br><span class="mute">${esc(i.type)}</span></td><td>${esc(i.model)}</td><td>${esc(i.serial)}</td><td>${fmtDate(i.purchaseDate)}</td><td>${esc(i.store)}</td><td>${esc(warrText(i) ? (i.warrantyType === 'date' ? fmtDate(i.warrantyDate) : warrText(i)) : '—')}</td><td style="text-align:right">${money2(i.price)}</td></tr>`).join('')}</tbody></table>`; }).join('')}</div>`;
 }
