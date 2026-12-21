@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080d1c">
+<title>HomeVault · Home Inventory</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%235eead4'/%3E%3Cpath d='M7 15 16 7l9 8v10H7z' fill='%2304141f'/%3E%3C/svg%3E">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<style>
+:root{
+  --bg:#080d1c;--bg2:#0d1428;--surface:#121b33;--surface2:#19243f;--surface3:#202d4d;
+  --line:rgba(148,163,184,.14);--line2:rgba(148,163,184,.26);
+  --text:#e9eef9;--mute:#8d9bba;--accent:#5eead4;--accent2:#60a5fa;--accent3:#a78bfa;
+  --warn:#fbbf24;--bad:#fb7185;--ok:#34d399;--radius:18px;--shadow:0 14px 40px rgba(0,0,0,.4);
+  --grad:linear-gradient(135deg,#5eead4,#60a5fa 60%,#a78bfa);
+  color-scheme:dark;
+}
+[data-theme=light]{
+  --bg:#eef2f9;--bg2:#fff;--surface:#fff;--surface2:#f1f5fb;--surface3:#e6ecf6;
+  --line:rgba(15,23,42,.09);--line2:rgba(15,23,42,.18);
+  --text:#0f1a33;--mute:#5b6a89;--accent:#0f9488;--accent2:#2563eb;--accent3:#7c3aed;
+  --warn:#b7791f;--bad:#e11d48;--ok:#059669;--shadow:0 10px 30px rgba(15,23,42,.1);
+  --grad:linear-gradient(135deg,#0f9488,#2563eb 60%,#7c3aed);color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(900px 500px at 8% -10%,rgba(94,234,212,.10),transparent 60%),radial-gradient(800px 500px at 100% 0%,rgba(96,165,250,.10),transparent 60%);background-attachment:fixed}
+h1,h2,h3,h4{margin:0;line-height:1.2;letter-spacing:-.01em}
+a{color:var(--accent2)}
+button,input,select,textarea{font:inherit;color:inherit}
+.mute{color:var(--mute)}.sm{font-size:.82rem}.right{margin-left:auto}.nowrap{white-space:nowrap}
+.hide{display:none!important}
+
+/* shell */
+.app{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+.sidebar{position:sticky;top:0;height:100vh;padding:22px 16px;display:flex;flex-direction:column;gap:6px;border-right:1px solid var(--line);background:linear-gradient(180deg,var(--bg2),transparent)}
+.brand{display:flex;align-items:center;gap:11px;padding:4px 10px 20px;font-weight:800;font-size:1.15rem;letter-spacing:-.02em}
+.logo{width:36px;height:36px;border-radius:11px;background:var(--grad);display:grid;place-items:center;color:#05121f;box-shadow:0 6px 18px rgba(94,234,212,.28)}
+.logo svg{width:20px;height:20px}
+.nav a{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;color:var(--mute);text-decoration:none;font-weight:600;transition:.15s}
+.nav a svg{width:19px;height:19px;flex:none}
+.nav a:hover{background:var(--surface2);color:var(--text)}
+.nav a.on{background:var(--surface2);color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+.nav a.on svg{color:var(--accent)}
+.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.sync-chip{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);font-size:.82rem;cursor:pointer;text-align:left}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 4px rgba(52,211,153,.15)}.dot.busy{background:var(--warn);animation:pulse 1s infinite}.dot.bad{background:var(--bad)}
+@keyframes pulse{50%{opacity:.35}}
+.main{min-width:0;padding:26px 30px 60px;max-width:1400px;width:100%}
+.topbar{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+.topbar h1{font-size:1.8rem;font-weight:800}
+.topbar .sub{color:var(--mute);margin-top:3px}
+.topbar .acts{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+.tabbar{display:none}
+
+/* controls */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:12px;border:1px solid var(--line2);background:var(--surface);color:var(--text);font-weight:650;cursor:pointer;transition:.15s;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--surface2);border-color:var(--mute)}
+.btn svg{width:17px;height:17px;flex:none}
+.btn.primary{background:var(--grad);color:#04141f;border:0;box-shadow:0 8px 22px rgba(96,165,250,.25)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--bad);border-color:rgba(251,113,133,.4)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--mute)}
+.btn.ghost:hover{color:var(--text);background:var(--surface2)}
+.btn.sm{padding:6px 11px;font-size:.84rem;border-radius:10px}
+.btn.icon{padding:9px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.input,select.input,textarea.input{width:100%;padding:10px 12px;border-radius:11px;border:1px solid var(--line2);background:var(--surface2);outline:none;transition:.15s}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(94,234,212,.15)}
+textarea.input{resize:vertical;min-height:70px}
+.input.ai{animation:aiflash 2.4s ease-out}
+@keyframes aiflash{0%{background:rgba(94,234,212,.32);border-color:var(--accent)}100%{background:var(--surface2)}}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:.78rem;font-weight:650;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+label.f .input{font-size:.95rem;text-transform:none;letter-spacing:0;color:var(--text);font-weight:450}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:.76rem;font-weight:700;background:var(--surface3);color:var(--mute);white-space:nowrap}
+.pill.ok{background:rgba(52,211,153,.14);color:var(--ok)}.pill.warn{background:rgba(251,191,36,.15);color:var(--warn)}.pill.bad{background:rgba(251,113,133,.15);color:var(--bad)}.pill.info{background:rgba(96,165,250,.15);color:var(--accent2)}.pill.violet{background:rgba(167,139,250,.16);color:var(--accent3)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:8px 14px;border-radius:99px;border:1px solid var(--line2);background:var(--surface);cursor:pointer;font-weight:600;font-size:.88rem;color:var(--mute);transition:.15s}
+.chip:hover{color:var(--text)}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.chip b{opacity:.6;margin-left:5px;font-weight:700}
+
+/* cards */
+.card h3 svg,.pill svg,.subh svg,h4 svg{width:1.1em;height:1.1em;flex:none}
+.toolbar select.input{max-width:210px}
+.card{background:linear-gradient(180deg,var(--surface),var(--bg2));border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+.card h3{font-size:1rem;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.card h3 .right{font-weight:500;font-size:.8rem;color:var(--mute)}
+.grid{display:grid;gap:18px}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.grid>*,.card{min-width:0}
+.kpi{position:relative;overflow:hidden}
+.kpi .lab{color:var(--mute);font-size:.8rem;font-weight:650;text-transform:uppercase;letter-spacing:.05em}
+.kpi .val{font-size:2rem;font-weight:800;letter-spacing:-.03em;margin:6px 0 2px}
+.kpi .ico{position:absolute;right:16px;top:16px;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--surface3);color:var(--accent)}
+.kpi .ico svg{width:19px;height:19px}
+.kpi.hero .val{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* charts */
+.hbars{display:flex;flex-direction:column;gap:11px}
+.hbar .top{display:flex;justify-content:space-between;font-size:.87rem;margin-bottom:5px;gap:10px}
+.hbar .top span:last-child{white-space:nowrap}
+.hbar .top span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar .track{height:9px;border-radius:9px;background:var(--surface3);overflow:hidden}
+.hbar .fill{height:100%;border-radius:9px;background:var(--grad);transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.donut-wrap{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.donut{width:170px;height:170px;flex:none}
+.donut text{fill:var(--text)}
+.legend{display:flex;flex-direction:column;gap:8px;font-size:.87rem;min-width:140px;flex:1}
+.legend div{display:flex;align-items:center;gap:9px}
+.legend i{width:11px;height:11px;border-radius:4px;flex:none}
+.legend span:last-child{margin-left:auto;color:var(--mute)}
+.cols{display:flex;align-items:flex-end;gap:12px;height:190px;padding-top:10px}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;min-width:0}
+.col .bar{width:100%;max-width:56px;border-radius:10px 10px 4px 4px;background:var(--grad);min-height:3px;transition:height .7s cubic-bezier(.2,.8,.2,1)}
+.col .v{font-size:.72rem;color:var(--mute)}.col .l{font-size:.8rem;font-weight:650}
+.list{display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border:0}
+.row:hover{background:var(--surface2);border-radius:10px}
+.row .em{width:38px;height:38px;border-radius:12px;background:var(--surface3);display:grid;place-items:center;font-size:1.2rem;flex:none}
+.row .t{min-width:0;flex:1}.row .t b{font-weight:650}.row .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.progress{height:8px;border-radius:8px;background:var(--surface3);overflow:hidden}
+.progress>div{height:100%;border-radius:8px;background:var(--grad)}
+.progress.over>div{background:linear-gradient(90deg,var(--warn),var(--bad))}
+.empty{padding:34px 20px;text-align:center;color:var(--mute)}
+.empty .big{font-size:2.4rem;margin-bottom:6px}
+
+/* items */
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.search{position:relative;flex:1;min-width:220px}
+.search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--mute)}
+.search .input{padding-left:40px}
+.toolbar select.input{width:auto;min-width:130px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:9px 12px;cursor:pointer;color:var(--mute)}
+.seg button.on{background:var(--surface3);color:var(--text)}
+.seg svg{width:17px;height:17px;display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.item-card{background:linear-gradient(180deg,var(--surface),var(--bg2));border:1px solid var(--line);border-radius:var(--radius);padding:16px;cursor:pointer;display:flex;flex-direction:column;gap:10px;transition:.18s;position:relative}
+.item-card:hover{transform:translateY(-3px);border-color:var(--accent);box-shadow:var(--shadow)}
+.item-card .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.item-card .av{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:1.5rem;background:var(--surface3)}
+.item-card h3{font-size:.97rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.4em}
+.item-card .foot{display:flex;justify-content:space-between;align-items:baseline;margin-top:auto;padding-top:6px;border-top:1px dashed var(--line)}
+.item-card .foot b{font-size:1.1rem}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+table.t{width:100%;border-collapse:collapse;font-size:.88rem}
+table.t th{position:sticky;top:0;background:var(--surface2);text-align:left;padding:11px 12px;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);white-space:nowrap}
+table.t td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:top}
+table.t tr.clk{cursor:pointer}table.t tr.clk:hover td{background:var(--surface2)}
+
+/* modal */
+#modalRoot{position:relative;z-index:80}
+.scrim{position:fixed;inset:0;background:rgba(3,7,18,.66);backdrop-filter:blur(6px);display:flex;align-items:flex-start;justify-content:center;padding:3vh 14px;animation:fade .18s}
+@keyframes fade{from{opacity:0}}
+.modal{width:min(720px,100%);max-height:94vh;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line2);border-radius:22px;box-shadow:var(--shadow);animation:rise .22s cubic-bezier(.2,.8,.2,1)}
+.modal.wide{width:min(900px,100%)}
+@keyframes rise{from{transform:translateY(14px);opacity:0}}
+.modal-h{flex:none;display:flex;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--line)}
+.modal-h h2{font-size:1.2rem;flex:1}
+.modal-b{padding:22px;overflow:auto;flex:1;min-height:0}
+.modal-f{display:flex;gap:10px;justify-content:flex-end;padding:16px 22px;border-top:1px solid var(--line);flex-wrap:wrap;flex:none}
+.form{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.form .full{grid-column:1/-1}.form .third{grid-column:span 1}
+.form3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kv{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 22px}
+.kv .k{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);font-weight:700}
+.kv .v{margin-top:3px;word-break:break-word;white-space:pre-wrap}
+.scan{border:1.5px dashed var(--line2);border-radius:16px;padding:16px;margin-bottom:18px;background:linear-gradient(135deg,rgba(94,234,212,.06),rgba(167,139,250,.06));display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.scan .info{flex:1;min-width:200px}.scan .info b{display:flex;gap:7px;align-items:center}
+.scan .info b svg{width:17px;height:17px;color:var(--accent)}
+.scan .btns{display:flex;gap:8px;flex-wrap:wrap}
+.thumbs{display:flex;gap:8px;width:100%}
+.thumbs img{width:54px;height:54px;object-fit:cover;border-radius:10px;border:1px solid var(--line2)}
+.spin{width:16px;height:16px;border-radius:50%;border:2.5px solid var(--line2);border-top-color:var(--accent);animation:sp .7s linear infinite;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
+#toasts{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:120;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{background:var(--text);color:var(--bg);padding:11px 18px;border-radius:13px;font-weight:650;box-shadow:var(--shadow);animation:rise .2s;max-width:90vw}
+.toast.bad{background:var(--bad);color:#fff}
+
+/* renovation */
+.reno-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+.reno-card{cursor:pointer;display:flex;flex-direction:column;gap:12px;transition:.18s}
+.reno-card:hover{transform:translateY(-3px);border-color:var(--accent)}
+.reno-card h3{margin:0;font-size:1.05rem}
+.task{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.task input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+.task.done span{text-decoration:line-through;color:var(--mute)}
+.task .x{margin-left:auto}
+.subh{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);font-weight:700;margin:20px 0 8px;display:flex;align-items:center;gap:10px}
+.subh:first-child{margin-top:0}
+
+/* 3d */
+.r3{display:grid;grid-template-columns:320px 1fr;gap:18px;height:calc(100vh - 150px);min-height:560px}
+.r3-panel{overflow:auto;display:flex;flex-direction:column;gap:14px;padding-right:4px}
+.r3-panel .card{padding:16px;box-shadow:none}
+.r3-panel h4{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin-bottom:10px}
+.r3-stage{position:relative;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line2);background:radial-gradient(900px 600px at 50% 0%,#1b2a4d,#0a1226 70%)}
+[data-theme=light] .r3-stage{background:radial-gradient(900px 600px at 50% 0%,#ffffff,#d9e2f1 80%)}
+#r3Canvas{position:absolute;inset:0}
+#r3Canvas canvas{display:block;width:100%;height:100%;touch-action:none}
+.r3-toolbar{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.r3-toolbar>*{pointer-events:auto}
+.r3-toolbar .btn{background:rgba(13,20,40,.72);backdrop-filter:blur(8px);color:#e9eef9;border-color:rgba(148,163,184,.3)}
+[data-theme=light] .r3-toolbar .btn{background:rgba(255,255,255,.8);color:#0f1a33}
+.r3-toolbar .btn.on{background:var(--accent);color:#04141f;border-color:var(--accent)}
+.r3-info{position:absolute;right:12px;bottom:12px;width:min(310px,calc(100% - 24px));background:rgba(13,20,40,.86);backdrop-filter:blur(10px);border:1px solid rgba(148,163,184,.3);border-radius:16px;padding:14px;color:#e9eef9;display:none;max-height:70%;overflow:auto}
+[data-theme=light] .r3-info{background:rgba(255,255,255,.92);color:#0f1a33}
+.r3-info.show{display:block;animation:rise .2s}
+.r3-info h4{font-size:1rem;margin:0 0 6px;padding-right:26px}
+.r3-info .x{position:absolute;right:8px;top:8px}
+.r3-info .mini{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.r3-info label.f{font-size:.66rem}.r3-info .input{padding:6px 8px;font-size:.85rem}
+.r3-msg{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:30px;color:var(--mute)}
+.r3-msg.show{display:grid}
+.r3-hint{position:absolute;left:14px;bottom:12px;font-size:.76rem;color:rgba(233,238,249,.7);pointer-events:none}
+[data-theme=light] .r3-hint{color:#5b6a89}
+.plist{display:flex;flex-direction:column;gap:6px}
+.pi{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:11px;background:var(--surface2);border:1px solid transparent;cursor:pointer;font-size:.88rem}
+.pi:hover{border-color:var(--line2)}.pi.on{border-color:var(--accent)}
+.pi span.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* report */
+.report h2{margin:22px 0 8px}
+.report table{width:100%;border-collapse:collapse;font-size:.85rem}
+.report th,.report td{border-bottom:1px solid var(--line2);padding:6px 8px;text-align:left}
+.report th{background:var(--surface2)}
+
+@media (max-width:1100px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g21,.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .sidebar{display:none}
+  .main{padding:18px 14px 100px}
+  .topbar h1{font-size:1.5rem}
+  .tabbar{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:50;background:rgba(10,16,34,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line2);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  [data-theme=light] .tabbar{background:rgba(255,255,255,.92)}
+  .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px;color:var(--mute);text-decoration:none;font-size:.68rem;font-weight:650;border-radius:12px}
+  .tabbar a svg{width:21px;height:21px}
+  .tabbar a.on{color:var(--accent)}
+  .g4,.g3,.g2,.g21{grid-template-columns:minmax(0,1fr)}
+  .g4.kp{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi .val{font-size:1.5rem}.kpi .ico{display:none}
+  .form,.kv{grid-template-columns:1fr}
+  .r3{grid-template-columns:1fr;height:auto}
+  .r3-stage{height:62vh;min-height:380px;order:-1}
+  .r3-panel{overflow:visible}
+  .r3.empty .r3-stage{height:210px;min-height:0;order:1}
+  .r3.empty .r3-msg{padding:14px}.r3.empty .r3-msg h3{font-size:1rem}.r3.empty .r3-msg div>div{font-size:1.8rem!important}
+  .scan .btns{width:100%}.scan .btns .btn{flex:1}
+  #toasts{bottom:90px}
+}
+@media print{
+  body{background:#fff;color:#000;font-size:11px}
+  .sidebar,.tabbar,.topbar .acts,#toasts,.no-print{display:none!important}
+  .app{display:block}.main{padding:0}
+  .report th{background:#eee!important}
+  .report h2{break-after:avoid}.report tr{break-inside:avoid}
+  :root,[data-theme=light]{--text:#000;--mute:#444;--line2:#999;--surface2:#eee}
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><div class="logo" id="logo"></div>HomeVault</div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <button class="sync-chip" id="syncChip" data-act="goto-settings"><span class="dot" id="syncDot"></span><span id="syncTxt">Local only</span></button>
+      <button class="btn ghost sm" data-act="theme">Toggle light / dark</button>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><h1 id="title"></h1><div class="sub" id="subtitle"></div></div><div class="acts" id="topActs"></div></header>
+    <div id="view"></div>
+  </main>
+</div>
+<nav class="tabbar" id="tabbar"></nav>
+<div id="modalRoot"></div>
+<div id="toasts"></div>
+<script type="module">
+/* ============ HomeVault core ============ */
+const SEED = {"rooms":[{"id":"living-room","name":"Living Room","icon":"🛋️"},{"id":"family-room","name":"Family Room","icon":"📺"},{"id":"kitchen","name":"Kitchen","icon":"🍳"},{"id":"dining-area","name":"Dining Area","icon":"🍽️"},{"id":"half-bath","name":"Half Bath","icon":"🚽"},{"id":"master-bedroom","name":"Master Bedroom","icon":"🛏️"},{"id":"master-bathroom","name":"Master Bathroom","icon":"🛁"},{"id":"mom-s-room","name":"Mom's Room","icon":"🌸"},{"id":"2nd-bathroom","name":"2nd Bathroom","icon":"🚿"},{"id":"3rd-floor","name":"3rd Floor","icon":"🪜"},{"id":"basement","name":"Basement","icon":"🧺"},{"id":"misc","name":"Misc.","icon":"📦"}],"items":[{"id":"i_001","roomId":"living-room","name":"Thomasville Tisdale Modular Sectional 6-piece Dark Gray with Storage Ottoman","type":"Couch - 3 Armless Chairs, 2 Corner Chairs, 1 Storage Ottoman","model":"Thomasville Tisdale","serial":"1782774 - Costco Item Number","purchaseDate":"2024-07-04","price":1476.99,"store":"Costco","warrantyType":"none","warrantyDate":"","dimensions":"\"Overall Dimensions & Weight (in.)\n142.5\" L x 71.2\" W x 36.7\" H; Weight: 330.5 lbs.\n\nSeat Height\n19.2\"\n\nSeat Depth\n24.5\"\n\nSeat Width\n37.7\"\n\nBack Height - not including back cushions\n29.5\"\n\nBack Height - including back cushions\n36.7\"\n\nLeg Height\n1.96\"\n\nWeight Capacity\n275 lbs. per seat\n\"","notes":"Manual (PDF was stored on your Mac, upload it again if you want it here)","links":[],"createdAt":1766000000001,"size":{"l":142.5,"w":71.2,"h":36.7}},{"id":"i_002","roomId":"living-room","name":"Echo (2nd Generation)","type":"Speaker","model":"2nd Gen","serial":"G2A0P3087491052R","purchaseDate":"2026-09-08","price":26.36,"store":"Woot","warrantyType":"none","warrantyDate":"","dimensions":"","notes":"","links":[],"createdAt":1766000000002},{"id":"i_003","roomId":"living-room","name":"Blink Add-On Sync Module 2","type":"Cameras","model":"Sync Module 2","serial":"","purchaseDate":"2024-10-17","price":21.0,"store":"Amazon","warrantyType":"none","warrantyDate":"","dimensions":"","notes":"","links":[],"createdAt":1766000000003},{"id":"i_004","roomId":"family-room","name":"Crosslin Leather Power Reclining Sofa with Power Headrests","type":"Sofa","model":"","serial":"","purchaseDate":"2021-01-17","price":1371.49,"store":"Costco","warrantyType":"none","warrantyDate":"","dimensions":"79.9\"L x 40.1\"W x 41.3”H\nWeight: 241.5lbs","notes":"Interior width of the seat: 65.3\"\nInterior depth of the seat: 22.8\"\nSeat height: 19.6\"\nArm height: 25.5\"\nWeight limit: 300 lbs per seat.","links":[{"label":"Costco product page","url":"https://www.costco.com/p/-/crosslin-leather-power-reclining-sofa-with-power-headrests/100682498"}],"createdAt":1766000000004,"size":{"l":79.9,"w":40.1,"h":41.3}},{"id":"i_005","roomId":"family-room","name":"Samsung TV","type":"TV","model":"Samsung 6 Series (70)","serial":"0AVK3CCNB08853X","purchaseDate":"","price":null,"store":"","warrantyType":"none","warrantyDate":"","dimensions":"","notes":"","links":[],"createdAt":1766000000005},{"id":"i_006","roomId":"kitchen","name":"24 Inch Smart Top Control Dishwasher with 1-Hour Wash & Dry, QuadWash® Pro, TrueSteam® and Dynamic Heat Dry™","type":"Dishwasher","model":"LDPH7972S","serial":"502KWPV3L872","purchaseDate":"2025-07-30","price":1160.49,"store":"Costco","warrantyType":"date","warrantyDate":"2027-07-30","dimensions":"23 3/4\" x 33 5/8\" x 24 5/8\"","notes":"","links":[{"label":"Dishwasher Manual on LG Website","url":"https://www.lg.com/us/support/product/lg-LDPH7972S.ASSESNA?tab=1"}],"createdAt":1766000000006,"size":{"l":23.75,"w":24.625,"h":33.625}},{"id":"i_007","roomId":"kitchen","name":"LG 6.3 cu. ft. Smart Wi-Fi Enabled INDUCTION Slide-in Range with Air Fry and Fan Convection","type":"Range and Convection oven","model":"LSIL6332FE.ARSLLGA","serial":"502KMDS17122","purchaseDate":"2025-03-31","price":1249.99,"store":"Costco","warrantyType":"date","warrantyDate":"2027-03-31","dimensions":"Exterior: 29.88 in. x 29.31 in. x 36.5 in. Interior: 24.88 in. x 20 in. x 21.38 in.","notes":"","links":[{"label":"Range Manual on LG Website","url":"https://www.lg.com/us/support/product/lg-LSIL6332FE.BRSLLGA?tab=1"}],"createdAt":1766000000007,"size":{"l":29.88,"w":29.31,"h":36.5}},{"id":"i_008","roomId":"kitchen","name":"2.0 cu. ft. Smart Over-the-Range Microwave","type":"Microwave","model":"MVEL2033F","serial":"MVEL2033F.CRSELGA","purchaseDate":"2025-03-31","price":449.99,"store":"Costco","warrantyType":"date","warrantyDate":"2027-03-31","dimensions":"Exterior: 29 7/8\" x 16 7/16\" x 15 7/8”","notes":"","links":[{"label":"Microwave Manual on LG Website","url":"https://www.lg.com/us/support/product/lg-MVEL2033F.BRSELGA?tab=1"}],"createdAt":1766000000008,"size":{"l":29.875,"w":15.875,"h":16.4375}},{"id":"i_009","roomId":"kitchen","name":"Sur La Table Left Hinge Multi-Function Air Fryer, 13 qt.","type":"Air Fryer","model":"SLT-1807","serial":"","purchaseDate":"","price":80.0,"store":"Costco","warrantyType":"none","warrantyDate":"","dimensions":"15.5\" L x 15.5\" W x 17.1\" H","notes":"","links":[{"label":"Product Website","url":"https://www.surlatable.com/product/sur-la-table-left-hinge-multi-function-air-fryer-13-qt/9792086?srsltid=AfmBOoq1_1drerFJ8U8UWJGIy4iOAEHuAsODFWgYzWACtQbLetTLAHk1"}],"createdAt":1766000000009,"size":{"l":15.5,"w":15.5,"h":17.1}},{"id":"i_010","roomId":"kitchen","name":"JoyBear Cold Press Juicer Machine","type":"Juicer","model":"","serial":"","purchaseDate":"2025-06-10","price":26.0,"store":"Woot","warrantyType":"none","warrantyDate":"","dimensions":"","notes":"","links":[],"createdAt":1766000000010},{"id":"i_011","roomId":"kitchen","name":"GE Refrigerator","type":"Refrigerator","model":"GSS23HGHJCWW","serial":"SH415926","purchaseDate":"","price":1600.0,"store":"Came with house","warrantyType":"none","warrantyDate":"","dimensions":"Height (to top of hinge): 69 inches\n Width: 32 inches\n Overall Depth (including handle): 35 inches\n Depth Without Door: 29\n Depth Without Handle: 32","notes":"Purchase info: Manufactured 09/2017","links":[{"label":"GE product page","url":"https://geapp.my.site.com/GEA/s/mya-qrlanding-page?language=en_US&K=GSS23HGHWW&M=GSS23HGHJCWW&S=SH415926&P=R"}],"createdAt":1766000000011,"size":{"l":32,"w":35,"h":69}},{"id":"i_012","roomId":"master-bedroom","name":"XEITIN 3-in-1 18W Fast Mag-Safe Charging Station","type":"Charger","model":"","serial":"","purchaseDate":"2025-09-09","price":10.0,"store":"Woot","warrantyType":"none","warrantyDate":"","dimensions":"","notes":"","links":[],"createdAt":1766000000012},{"id":"i_013","roomId":"2nd-bathroom","name":"Kohler Calidus Toilet","type":"Toilet","model":"Calidus K-38358-0","serial":"","purchaseDate":"2026-10-27","price":211.0,"store":"Costco","warrantyType":"none","warrantyDate":"","dimensions":"","notes":"1937970 Costco item number","links":[],"createdAt":1766000000013},{"id":"i_014","roomId":"basement","name":"Samsung 5.0CuFt Top Load Washer","type":"Washer","model":"WA50R5400AV","serial":"","purchaseDate":"2023-12-12","price":527.5,"store":"Costco","warrantyType":"expired","warrantyDate":"","dimensions":"","notes":"","links":[],"createdAt":1766000000014},{"id":"i_015","roomId":"basement","name":"Samsung 7.4CuFt ELECTRIC Dryer with Steam Sanitize+","type":"Dryer","model":"DVG50R5400V","serial":"","purchaseDate":"2023-12-12","price":527.5,"store":"Costco","warrantyType":"expired","warrantyDate":"","dimensions":"","notes":"","links":[],"createdAt":1766000000015},{"id":"i_016","roomId":"misc","name":"AirTag 2nd Generation 5 Pack","type":"AirTag","model":"2nd Generation","serial":"","purchaseDate":"2026-04-08","price":99.99,"store":"Costco","warrantyType":"date","warrantyDate":"2027-04-08","dimensions":"","notes":"","links":[],"createdAt":1766000000016},{"id":"i_017","roomId":"misc","name":"Blink Wired Floodlight Camera, Smart security camera, 2600 lumens, HD live view","type":"Camera and floodlight","model":"1st Generation","serial":"","purchaseDate":"2023-10-10","price":50.0,"store":"Amazon","warrantyType":"none","warrantyDate":"","dimensions":"","notes":"","links":[],"createdAt":1766000000017},{"id":"i_018","roomId":"misc","name":"WD - P10 5TB External USB 3.2 Gen 1 Portable HD","type":"HD","model":"WDBA3A0050BBK-WEBB","serial":"","purchaseDate":"2022-05-26","price":131.86,"store":"Best Buy","warrantyType":"none","warrantyDate":"","dimensions":"","notes":"sku 6427863","links":[],"createdAt":1766000000018}],"renos":[],"layouts":{}};
+const LS_KEY = 'homevault.v1', CFG_KEY = 'homevault.cfg';
+const FB_CDN = 'https://www.gstatic.com/firebasejs/10.12.2';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+const sum = a => a.reduce((x, y) => x + (Number(y) || 0), 0);
+const money = (n, d = 0) => (n == null || n === '' || isNaN(n)) ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
+const money2 = n => money(n, Math.abs(n) % 1 ? 2 : 0);
+const pad = n => String(n).padStart(2, '0');
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const fmtDate = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+const daysUntil = iso => Math.round((new Date(iso + 'T00:00:00') - new Date(todayISO() + 'T00:00:00')) / 864e5);
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || uid('r');
+
+/* ---------- config (device-local: keys never sync) ---------- */
+function getCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch { return {}; } }
+function setCfg(patch) { localStorage.setItem(CFG_KEY, JSON.stringify({ ...getCfg(), ...patch })); }
+function applyTheme() { document.documentElement.dataset.theme = getCfg().theme || 'dark'; }
+
+/* ---------- state ---------- */
+function loadState() {
+  try { const r = localStorage.getItem(LS_KEY); if (r) { const s = JSON.parse(r); return normalize(s); } } catch (e) { console.warn(e); }
+  const s = normalize(structuredClone(SEED)); s.updatedAt = 0; return s;
+}
+function normalize(s) { s.rooms ||= []; s.items ||= []; s.renos ||= []; s.layouts ||= {}; s.updatedAt ||= 0; return s; }
+let S = loadState();
+function persistLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { toast('Browser storage is full', 'bad'); } }
+function commit() { S.updatedAt = Date.now(); persistLocal(); sync.schedule(); }
+persistLocal();
+
+const roomOf = id => S.rooms.find(r => r.id === id);
+const itemOf = id => S.items.find(i => i.id === id);
+
+/* ---------- warranty ---------- */
+function warranty(it) {
+  if (it.warrantyType === 'lifetime') return { key: 'active', label: 'Lifetime', cls: 'ok' };
+  if (it.warrantyType === 'expired') return { key: 'expired', label: 'Expired', cls: 'bad' };
+  if (it.warrantyType === 'date' && it.warrantyDate) {
+    const d = daysUntil(it.warrantyDate);
+    if (d < 0) return { key: 'expired', label: 'Expired ' + fmtDate(it.warrantyDate), cls: 'bad', days: d };
+    if (d <= 90) return { key: 'soon', label: d + (d === 1 ? ' day left' : ' days left'), cls: 'warn', days: d };
+    return { key: 'active', label: 'Until ' + fmtDate(it.warrantyDate), cls: 'ok', days: d };
+  }
+  return { key: 'none', label: 'No warranty info', cls: '', days: null };
+}
+
+/* ---------- icons / emoji ---------- */
+const IC = {
+  logo: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  dash: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>',
+  hammer: '<path d="m14 13-8.4 8.4a2 2 0 0 1-2.8-2.8L11.2 10"/><path d="m16 16 6-6"/><path d="m8 8 6-6"/><path d="m9 7 8 8"/><path d="m21 11-8-8"/>',
+  cube: '<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>', cam: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+  spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4M17 5h4"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>', rot: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  print: '<path d="M6 9V2h12v7M6 18H4v-7h16v7h-2"/><rect x="6" y="14" width="12" height="8"/>', grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  dollar: '<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>', cloud: '<path d="M17.5 19a4.5 4.5 0 0 0 0-9 6 6 0 0 0-11.7 1.5A4 4 0 0 0 6.5 19z"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', link: '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+  move: '<path d="M5 9 2 12l3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>', eye: '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
+};
+const ic = (n, cls = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${cls}">${IC[n] || ''}</svg>`;
+
+const EMOJI = [[/sofa|couch|sectional/i, '🛋️'], [/\btv\b|television/i, '📺'], [/dishwasher/i, '🍽️'], [/range|oven|stove/i, '🔥'], [/microwave/i, '📡'], [/refrig|fridge/i, '🧊'], [/air ?fryer/i, '🍟'], [/juicer|blender/i, '🧃'], [/speaker|echo|sound/i, '🔊'], [/camera|blink|doorbell/i, '📷'], [/washer/i, '🧺'], [/dryer/i, '♨️'], [/toilet/i, '🚽'], [/airtag|tracker/i, '📍'], [/\bhd\b|drive|ssd|storage/i, '💾'], [/charger|charging/i, '🔌'], [/bed|mattress/i, '🛏️'], [/desk|table/i, '🪑'], [/lamp|light/i, '💡'], [/laptop|computer|pc|monitor/i, '💻'], [/phone|tablet|ipad/i, '📱'], [/vacuum/i, '🧹'], [/tool|drill/i, '🔧']];
+const typeEmoji = it => { const s = (it.type || '') + ' ' + (it.name || ''); for (const [r, e] of EMOJI) if (r.test(s)) return e; return '📦'; };
+
+/* ---------- toast + modal ---------- */
+function toast(msg, kind = '') {
+  const el = document.createElement('div'); el.className = 'toast ' + kind; el.textContent = msg;
+  $('#toasts').appendChild(el); setTimeout(() => el.remove(), 3200);
+}
+let modalCleanup = null;
+function openModal({ title, body, footer = '', wide = false, onMount, onClose }) {
+  closeModal();
+  $('#modalRoot').innerHTML = `<div class="scrim" data-act="scrim"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">
+    <div class="modal-h"><h2>${title}</h2><button class="btn ghost icon" data-act="modal-close" aria-label="Close">${ic('x')}</button></div>
+    <div class="modal-b" id="modalBody">${body}</div>${footer ? `<div class="modal-f" id="modalFoot">${footer}</div>` : ''}</div></div>`;
+  document.body.style.overflow = 'hidden'; modalCleanup = onClose || null;
+  onMount && onMount($('#modalBody'));
+}
+function closeModal() {
+  if (!$('#modalRoot').innerHTML) return;
+  $('#modalRoot').innerHTML = ''; document.body.style.overflow = '';
+  const c = modalCleanup; modalCleanup = null; c && c();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+function confirmBox(msg, okLabel = 'Delete') {
+  return new Promise(res => {
+    const d = document.createElement('div'); d.className = 'scrim'; d.style.zIndex = 99;
+    d.innerHTML = `<div class="modal" style="width:min(420px,100%);margin-top:20vh"><div class="modal-b"><h3 style="margin-bottom:8px">Are you sure?</h3><p class="mute">${esc(msg)}</p></div>
+      <div class="modal-f"><button class="btn" id="cNo">Cancel</button><button class="btn danger" id="cYes">${okLabel}</button></div></div>`;
+    document.body.appendChild(d);
+    const done = v => { d.remove(); res(v); };
+    $('#cNo', d).onclick = () => done(false); $('#cYes', d).onclick = () => done(true);
+  });
+}
+
+/* ---------- Firebase sync ---------- */
+const sync = {
+  state: 'off', msg: '', fb: null, user: null, unsub: null, timer: null, inited: false,
+  set(state, msg = '') { this.state = state; this.msg = msg; updateSyncChip(); if (location.hash.startsWith('#/settings')) renderSettingsSync(); },
+  async init() {
+    const cfg = getCfg().firebase;
+    if (!cfg) { this.set('off'); return; }
+    if (this.inited) return; this.inited = true;
+    try {
+      this.set('connecting');
+      const [app, auth, fs] = await Promise.all([import(`${FB_CDN}/firebase-app.js`), import(`${FB_CDN}/firebase-auth.js`), import(`${FB_CDN}/firebase-firestore.js`)]);
+      const a = app.initializeApp(cfg, 'homevault'); const au = auth.getAuth(a); const db = fs.getFirestore(a);
+      this.fb = { app, auth, fs, au, db };
+      try { await auth.getRedirectResult(au); } catch (e) { this.set('error', e.message); }
+      auth.onAuthStateChanged(au, u => { this.user = u; u ? this.listen() : (this.stopListen(), this.set('signedout')); });
+    } catch (e) { console.error(e); this.inited = false; this.set(navigator.onLine ? 'error' : 'offline', e.message); }
+  },
+  ref() { const { fs, db } = this.fb; return fs.doc(db, 'users', this.user.uid, 'apps', 'homevault'); },
+  listen() {
+    this.stopListen(); this.set('syncing');
+    this.unsub = this.fb.fs.onSnapshot(this.ref(), snap => {
+      if (snap.metadata.hasPendingWrites) return;
+      const d = snap.data();
+      if (!d) { this.push(true); return; }
+      if ((d.updatedAt || 0) > (S.updatedAt || 0)) {
+        try { S = normalize(JSON.parse(d.payload)); S.updatedAt = d.updatedAt; persistLocal(); route(true); toast('Synced from cloud'); } catch (e) { console.error(e); }
+      } else if ((d.updatedAt || 0) < (S.updatedAt || 0)) { this.push(true); }
+      this.set('synced');
+    }, err => { console.error(err); this.set('error', err.code === 'permission-denied' ? 'Permission denied: check your Firestore rules (see Settings).' : err.message); });
+  },
+  stopListen() { this.unsub && this.unsub(); this.unsub = null; },
+  schedule() { if (!this.user || !this.fb) return; this.set('syncing'); clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 900); },
+  async push(force = false) {
+    if (!this.user || !this.fb) return;
+    try {
+      if (force && !S.updatedAt) { S.updatedAt = Date.now(); persistLocal(); }
+      await this.fb.fs.setDoc(this.ref(), { payload: JSON.stringify(S), updatedAt: S.updatedAt });
+      this.set('synced');
+    } catch (e) { console.error(e); this.set('error', e.code === 'permission-denied' ? 'Permission denied: check your Firestore rules (see Settings).' : e.message); }
+  },
+  async signIn() {
+    if (!this.fb) { await this.init(); if (!this.fb) return; }
+    const { auth, au } = this.fb; const p = new auth.GoogleAuthProvider();
+    try { await auth.signInWithPopup(au, p); }
+    catch (e) {
+      if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/popup-closed-by-user'].includes(e.code) && e.code !== 'auth/popup-closed-by-user') { await auth.signInWithRedirect(au, p); }
+      else this.set('error', e.code === 'auth/unauthorized-domain' ? 'This web address is not authorized in Firebase (Authentication → Settings → Authorized domains).' : e.message);
+    }
+  },
+  async signOut() { if (this.fb) await this.fb.auth.signOut(this.fb.au); },
+};
+function updateSyncChip() {
+  const m = { off: ['', 'Local only'], connecting: ['busy', 'Connecting…'], signedout: ['bad', 'Sign in to sync'], syncing: ['busy', 'Syncing…'], synced: ['ok', 'Synced'], error: ['bad', 'Sync problem'], offline: ['bad', 'Offline'] }[sync.state] || ['', ''];
+  $$('#syncDot').forEach(d => d.className = 'dot ' + m[0]); $('#syncTxt').textContent = m[1];
+}
+
+/* ---------- router / shell ---------- */
+const NAV = [['dashboard', 'Dashboard', 'dash'], ['items', 'Inventory', 'box'], ['renovations', 'Renovations', 'hammer'], ['rooms3d', '3D Rooms', 'cube'], ['settings', 'Settings', 'sliders']];
+const V = { items: { q: '', room: 'all', type: 'all', store: 'all', warr: 'all', sort: 'name', mode: 'cards' }, reno: { status: 'all', room: 'all' }, r3: { room: null, edit: true } };
+const view = () => $('#view');
+function setHeader(title, acts = '', sub = '') { $('#title').textContent = title; $('#subtitle').textContent = sub; $('#topActs').innerHTML = acts; document.title = title + ' · HomeVault'; }
+function buildNav() {
+  $('#logo').innerHTML = ic('logo');
+  $('#nav').innerHTML = NAV.map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${ic(i)}<span>${l}</span></a>`).join('');
+  $('#tabbar').innerHTML = NAV.map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}">${ic(i)}<span>${l.replace('Renovations', 'Reno').replace('Inventory', 'Items')}</span></a>`).join('');
+}
+let cleanupView = null;
+function route(keep) {
+  const h = (location.hash || '#/dashboard').slice(2); const [name, qs] = h.split('?'); const key = name || 'dashboard';
+  const params = Object.fromEntries(new URLSearchParams(qs || ''));
+  if (cleanupView) { cleanupView(); cleanupView = null; }
+  $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === key || (key === 'report' && a.dataset.nav === 'items')));
+  const fn = { dashboard: renderDashboard, items: renderItems, renovations: renderReno, rooms3d: renderRoom3D, settings: renderSettings, report: renderReport }[key] || renderDashboard;
+  if (!keep) window.scrollTo(0, 0);
+  fn(params);
+}
+window.addEventListener('hashchange', () => { closeModal(); route(); });
+
+/* ---------- global click delegation ---------- */
+const actions = {};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  if (el.dataset.act === 'scrim' && e.target !== el) return;
+  const fn = actions[el.dataset.act]; if (fn) { fn(el, e); }
+});
+actions['modal-close'] = () => closeModal();
+actions['scrim'] = () => closeModal();
+actions['theme'] = () => { setCfg({ theme: (getCfg().theme || 'dark') === 'dark' ? 'light' : 'dark' }); applyTheme(); route(true); };
+actions['goto-settings'] = () => { location.hash = '#/settings'; };
+
+/* ============ Dashboard ============ */
+const PALETTE = ['#5eead4', '#60a5fa', '#a78bfa', '#f472b6', '#fbbf24', '#34d399', '#fb923c', '#38bdf8', '#c084fc', '#94a3b8'];
+
+function hbars(rows, fmt = money) {
+  const max = Math.max(...rows.map(r => r.value), 1);
+  return `<div class="hbars">${rows.map(r => `<div class="hbar"><div class="top"><span>${r.label}</span><span class="mute">${fmt(r.value)}${r.extra ? ' · ' + r.extra : ''}</span></div><div class="track"><div class="fill" style="width:${Math.max(r.value / max * 100, r.value ? 2 : 0)}%"></div></div></div>`).join('')}</div>`;
+}
+function donut(rows, centerTop, centerSub) {
+  const total = sum(rows.map(r => r.value)) || 1; let acc = 0;
+  const segs = rows.map((r, i) => { const pct = r.value / total * 100; const s = `<circle r="15.9155" cx="21" cy="21" fill="none" stroke="${PALETTE[i % PALETTE.length]}" stroke-width="5.2" stroke-dasharray="${Math.max(pct - .6, 0)} ${100 - Math.max(pct - .6, 0)}" stroke-dashoffset="${25 - acc}"/>`; acc += pct; return s; }).join('');
+  return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 42 42"><circle r="15.9155" cx="21" cy="21" fill="none" stroke="var(--surface3)" stroke-width="5.2"/>${segs}
+    <text x="21" y="21.6" text-anchor="middle" font-size="5" font-weight="800">${centerTop}</text><text x="21" y="26.6" text-anchor="middle" font-size="2.6" fill="var(--mute)" style="fill:var(--mute)">${centerSub}</text></svg>
+    <div class="legend">${rows.map((r, i) => `<div><i style="background:${PALETTE[i % PALETTE.length]}"></i><span>${esc(r.label)}</span><span>${money(r.value)} · ${Math.round(r.value / total * 100)}%</span></div>`).join('')}</div></div>`;
+}
+function columns(rows) {
+  const max = Math.max(...rows.map(r => r.value), 1);
+  return `<div class="cols">${rows.map(r => `<div class="col"><span class="v">${money(r.value)}</span><div class="bar" style="height:${Math.max(r.value / max * 78, 2)}%"></div><span class="l">${esc(r.label)}</span></div>`).join('')}</div>`;
+}
+
+function renderDashboard() {
+  setHeader('Dashboard', `<a class="btn" href="#/report">${ic('print')} Insurance report</a><button class="btn primary" data-act="item-new">${ic('plus')} Add item</button>`, new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
+  const items = S.items, total = sum(items.map(i => i.price));
+  const w = items.map(i => ({ i, w: warranty(i) }));
+  const nActive = w.filter(x => x.w.key === 'active' || x.w.key === 'soon').length, nSoon = w.filter(x => x.w.key === 'soon').length, nExp = w.filter(x => x.w.key === 'expired').length;
+  const act = S.renos.filter(r => r.status === 'active' || r.status === 'planned');
+  const rb = sum(act.map(r => r.budget)), rs = sum(act.map(r => sum((r.expenses || []).map(e => e.amount))));
+  const rooms = S.rooms.map(r => ({ r, its: items.filter(i => i.roomId === r.id) }));
+  const roomRows = rooms.filter(x => x.its.length).map(x => ({ label: `${x.r.icon} ${esc(x.r.name)}`, value: sum(x.its.map(i => i.price)), extra: x.its.length + (x.its.length === 1 ? ' item' : ' items') })).sort((a, b) => b.value - a.value);
+  const stores = {}; items.forEach(i => { if (i.price) { const k = i.store || 'Unknown'; stores[k] = (stores[k] || 0) + i.price; } });
+  let storeRows = Object.entries(stores).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
+  if (storeRows.length > 6) { const rest = storeRows.slice(5); storeRows = storeRows.slice(0, 5).concat([{ label: 'Other', value: sum(rest.map(r => r.value)) }]); }
+  const years = {}; items.forEach(i => { if (i.purchaseDate && i.price) { const y = i.purchaseDate.slice(0, 4); years[y] = (years[y] || 0) + i.price; } });
+  const yearRows = Object.entries(years).sort().map(([label, value]) => ({ label, value }));
+  const warrList = w.filter(x => x.w.key === 'soon' || x.w.key === 'active' && x.w.days != null).sort((a, b) => a.w.days - b.w.days).slice(0, 6);
+  const top = [...items].filter(i => i.price).sort((a, b) => b.price - a.price).slice(0, 5);
+  const undated = items.filter(i => !i.purchaseDate).length;
+  const types = {}; items.forEach(i => { const k = (i.type || 'Other').split(/[-,]/)[0].trim(); types[k] = (types[k] || 0) + 1; });
+  const typeRows = Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([label, value]) => ({ label, value }));
+
+  view().innerHTML = `
+  <div class="grid g4 kp" style="margin-bottom:18px">
+    <div class="card kpi hero"><div class="ico">${ic('dollar')}</div><div class="lab">Total value</div><div class="val">${money(total)}</div><div class="mute sm">Purchase price of everything tracked</div></div>
+    <div class="card kpi"><div class="ico">${ic('box')}</div><div class="lab">Items</div><div class="val">${items.length}</div><div class="mute sm">across ${rooms.filter(x => x.its.length).length} of ${S.rooms.length} rooms</div></div>
+    <div class="card kpi"><div class="ico">${ic('shield')}</div><div class="lab">Under warranty</div><div class="val">${nActive}</div><div class="sm ${nSoon ? '' : 'mute'}" style="${nSoon ? 'color:var(--warn)' : ''}">${nSoon ? nSoon + ' expiring soon · ' : ''}${nExp} expired</div></div>
+    <div class="card kpi"><div class="ico">${ic('hammer')}</div><div class="lab">Renovation spend</div><div class="val">${act.length ? money(rs) : '—'}</div><div class="mute sm">${act.length ? `of ${money(rb)} budget · ${act.length} project${act.length > 1 ? 's' : ''}` : 'No active projects yet'}</div></div>
+  </div>
+  <div class="grid g21" style="margin-bottom:18px">
+    <div class="card"><h3>Value by room <span class="right">${roomRows.length} rooms with items</span></h3>${roomRows.length ? hbars(roomRows, money) : '<div class="empty">Add items to see room values</div>'}</div>
+    <div class="card"><h3>Spend by store</h3>${storeRows.length ? donut(storeRows, money(sum(storeRows.map(r => r.value))), 'total spend') : '<div class="empty">No prices yet</div>'}</div>
+  </div>
+  <div class="grid g3" style="margin-bottom:18px">
+    <div class="card"><h3>Purchases by year ${undated ? `<span class="right">${undated} undated</span>` : ''}</h3>${yearRows.length ? columns(yearRows) : '<div class="empty">No purchase dates yet</div>'}</div>
+    <div class="card"><h3>What you own</h3>${typeRows.length ? hbars(typeRows, v => v + (v === 1 ? ' item' : ' items')) : '<div class="empty">Nothing yet</div>'}</div>
+    <div class="card"><h3>Warranty watch <span class="right">next to expire</span></h3>
+      ${warrList.length ? `<div class="list">${warrList.map(x => `<div class="row" data-act="item-open" data-id="${x.i.id}"><div class="em">${typeEmoji(x.i)}</div><div class="t"><b>${esc(x.i.name)}</b><span class="mute sm">${esc(roomOf(x.i.roomId)?.name || '')}</span></div><span class="pill ${x.w.cls}">${esc(x.w.label)}</span></div>`).join('')}</div>` : '<div class="empty"><div class="big">🛡️</div>No upcoming warranty dates. Add an expiry date to an item to track it here.</div>'}</div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Most valuable <span class="right">top ${top.length}</span></h3><div class="list">${top.map(i => `<div class="row" data-act="item-open" data-id="${i.id}"><div class="em">${typeEmoji(i)}</div><div class="t"><b>${esc(i.name)}</b><span class="mute sm">${esc(roomOf(i.roomId)?.name || '')} · ${esc(i.store || '')}</span></div><b>${money2(i.price)}</b></div>`).join('') || '<div class="empty">No priced items</div>'}</div></div>
+    <div class="card"><h3>Renovations <a class="right" href="#/renovations">View all →</a></h3>${S.renos.length ? `<div class="list">${S.renos.filter(r => r.status !== 'done').slice(0, 4).map(r => renoMini(r)).join('') || '<div class="empty">All projects done 🎉</div>'}</div>` : `<div class="empty"><div class="big">🔨</div>Planning a remodel? Track budget, tasks and spending per room.<br><br><a class="btn" href="#/renovations">Start a project</a></div>`}</div>
+  </div>`;
+}
+function renoStats(r) {
+  const spent = sum((r.expenses || []).map(e => e.amount)); const t = r.tasks || []; const done = t.filter(x => x.done).length;
+  return { spent, pct: t.length ? Math.round(done / t.length * 100) : (r.status === 'done' ? 100 : 0), over: r.budget && spent > r.budget, tasks: t.length, done };
+}
+function renoMini(r) {
+  const s = renoStats(r);
+  return `<div class="row" data-act="reno-open" data-id="${r.id}" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;gap:10px;align-items:center"><b style="flex:1">${esc(r.title)}</b>${renoPill(r.status)}</div>
+  <div class="progress ${s.over ? 'over' : ''}"><div style="width:${r.budget ? Math.min(s.spent / r.budget * 100, 100) : s.pct}%"></div></div><div class="mute sm">${money(s.spent)} of ${money(r.budget)} · ${s.done}/${s.tasks} tasks</div></div>`;
+}
+
+/* ============ Inventory ============ */
+function renderItems(params = {}) {
+  const f = V.items; if (params.room) f.room = params.room;
+  setHeader('Inventory', `<a class="btn" href="#/report">${ic('print')} Report</a><button class="btn" data-act="room-manage">Rooms</button><button class="btn primary" data-act="item-new">${ic('plus')} Add item</button>`, `${S.items.length} items · ${money(sum(S.items.map(i => i.price)))}`);
+  const types = [...new Set(S.items.map(i => (i.type || '').trim()).filter(Boolean))].sort();
+  const stores = [...new Set(S.items.map(i => (i.store || '').trim()).filter(Boolean))].sort();
+  view().innerHTML = `
+  <div class="toolbar">
+    <div class="search">${ic('search')}<input class="input" id="q" placeholder="Search name, model, serial, store…" value="${esc(f.q)}"></div>
+    <select class="input" id="fType"><option value="all">All types</option>${types.map(t => `<option ${f.type === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    <select class="input" id="fStore"><option value="all">All stores</option>${stores.map(t => `<option ${f.store === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    <select class="input" id="fWarr">${[['all', 'Any warranty'], ['active', 'Under warranty'], ['soon', 'Expiring soon'], ['expired', 'Expired'], ['none', 'No info']].map(([v, l]) => `<option value="${v}" ${f.warr === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select class="input" id="fSort">${[['name', 'Sort: Name'], ['price', 'Sort: Price (high)'], ['new', 'Sort: Newest purchase'], ['warr', 'Sort: Warranty ending']].map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <div class="seg"><button data-act="mode" data-m="cards" class="${f.mode === 'cards' ? 'on' : ''}" title="Cards">${ic('grid')}</button><button data-act="mode" data-m="table" class="${f.mode === 'table' ? 'on' : ''}" title="Table">${ic('list')}</button></div>
+  </div>
+  <div class="chips" id="roomChips"></div><div id="itemsOut"></div>`;
+  const on = (id, k) => $(id).addEventListener('input', e => { f[k] = e.target.value; renderItemList(); });
+  on('#q', 'q'); on('#fType', 'type'); on('#fStore', 'store'); on('#fWarr', 'warr'); on('#fSort', 'sort');
+  renderItemList();
+}
+actions['mode'] = el => { V.items.mode = el.dataset.m; renderItems(); };
+actions['room-chip'] = el => { V.items.room = el.dataset.id; renderItemList(); };
+
+function filteredItems(ignoreRoom) {
+  const f = V.items, q = f.q.trim().toLowerCase();
+  let a = S.items.filter(i => {
+    if (!ignoreRoom && f.room !== 'all' && i.roomId !== f.room) return false;
+    if (f.type !== 'all' && (i.type || '').trim() !== f.type) return false;
+    if (f.store !== 'all' && (i.store || '').trim() !== f.store) return false;
+    if (f.warr !== 'all' && warranty(i).key !== f.warr) return false;
+    if (q && ![i.name, i.type, i.model, i.serial, i.store, i.notes, roomOf(i.roomId)?.name].join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const s = f.sort;
+  a.sort((x, y) => s === 'price' ? (y.price || 0) - (x.price || 0) : s === 'new' ? (y.purchaseDate || '').localeCompare(x.purchaseDate || '') : s === 'warr' ? ((warranty(x).days ?? 1e9) - (warranty(y).days ?? 1e9)) : x.name.localeCompare(y.name));
+  return a;
+}
+function renderItemList() {
+  const f = V.items; const all = filteredItems(true);
+  $('#roomChips').innerHTML = `<button class="chip ${f.room === 'all' ? 'on' : ''}" data-act="room-chip" data-id="all">All<b>${all.length}</b></button>` +
+    S.rooms.map(r => `<button class="chip ${f.room === r.id ? 'on' : ''}" data-act="room-chip" data-id="${r.id}">${r.icon} ${esc(r.name)}<b>${all.filter(i => i.roomId === r.id).length}</b></button>`).join('');
+  const list = filteredItems(); const out = $('#itemsOut');
+  if (!list.length) { out.innerHTML = `<div class="card empty"><div class="big">🔎</div>${S.items.length ? 'No items match these filters.' : 'No items yet.'}<br><br><button class="btn primary" data-act="item-new">${ic('plus')} Add an item</button></div>`; return; }
+  if (f.mode === 'table') {
+    out.innerHTML = `<div class="tablewrap"><table class="t"><thead><tr><th>Item</th><th>Room</th><th>Type</th><th>Model</th><th>Serial</th><th>Purchased</th><th>Price</th><th>Store</th><th>Warranty</th></tr></thead><tbody>${list.map(i => { const w = warranty(i); return `<tr class="clk" data-act="item-open" data-id="${i.id}"><td><b>${esc(i.name)}</b></td><td class="nowrap">${esc(roomOf(i.roomId)?.name || '')}</td><td>${esc(i.type)}</td><td>${esc(i.model)}</td><td>${esc(i.serial)}</td><td class="nowrap">${fmtDate(i.purchaseDate)}</td><td class="nowrap">${money2(i.price)}</td><td>${esc(i.store)}</td><td><span class="pill ${w.cls}">${esc(w.label)}</span></td></tr>`; }).join('')}</tbody></table></div>`;
+  } else {
+    out.innerHTML = `<div class="cards">${list.map(i => { const w = warranty(i); const r = roomOf(i.roomId); return `<article class="item-card" data-act="item-open" data-id="${i.id}">
+      <div class="top"><div class="av">${typeEmoji(i)}</div><span class="pill ${w.cls}">${esc(w.key === 'none' ? 'No warranty info' : w.label)}</span></div>
+      <h3>${esc(i.name)}</h3><div class="mute sm">${esc(i.type || 'Uncategorised')}${i.model ? ' · ' + esc(i.model) : ''}</div>
+      <div class="foot"><b>${money2(i.price)}</b><span class="mute sm">${r ? r.icon + ' ' + esc(r.name) : ''}</span></div></article>`; }).join('')}</div>`;
+  }
+}
+
+/* ---------- item detail ---------- */
+actions['item-open'] = el => openItem(el.dataset.id);
+function openItem(id) {
+  const i = itemOf(id); if (!i) return; const w = warranty(i), r = roomOf(i.roomId);
+  const kv = (k, v) => v ? `<div><div class="k">${k}</div><div class="v">${v}</div></div>` : '';
+  const placed = S.layouts[i.roomId]?.objects?.some(o => o.itemId === i.id);
+  openModal({
+    title: `${typeEmoji(i)} ${esc(i.name)}`, wide: true,
+    body: `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px"><span class="pill info">${r ? r.icon + ' ' + esc(r.name) : 'No room'}</span>${i.type ? `<span class="pill violet">${esc(i.type)}</span>` : ''}<span class="pill ${w.cls}">${ic('shield')} ${esc(w.label)}</span></div>
+    <div class="kv">${kv('Price', i.price != null ? money2(i.price) : '')}${kv('Purchased', i.purchaseDate ? fmtDate(i.purchaseDate) : '')}${kv('Purchased from', esc(i.store))}${kv('Model number', esc(i.model))}${kv('Serial number', esc(i.serial))}${kv('Warranty', i.warrantyType === 'date' ? fmtDate(i.warrantyDate) : i.warrantyType === 'lifetime' ? 'Lifetime' : i.warrantyType === 'expired' ? 'Expired' : '')}
+    ${kv('Dimensions', esc(i.dimensions) || (i.size ? `${i.size.l}″ L × ${i.size.w}″ W × ${i.size.h}″ H` : ''))}${kv('3D size used', i.size ? `${i.size.l}″ × ${i.size.w}″ × ${i.size.h}″` : '')}
+    <div style="grid-column:1/-1">${kv('Notes', esc(i.notes))}</div></div>
+    ${(i.links || []).length ? `<div class="subh">Links & manuals</div><div style="display:flex;gap:8px;flex-wrap:wrap">${i.links.map(l => `<a class="btn sm" target="_blank" rel="noopener" href="${esc(l.url)}">${ic('link')} ${esc(l.label || l.url)}</a>`).join('')}</div>` : ''}`,
+    footer: `<button class="btn danger" data-act="item-delete" data-id="${i.id}">${ic('trash')} Delete</button><span class="right"></span><a class="btn" href="#/rooms3d?room=${i.roomId}&focus=${i.id}">${ic('cube')} ${placed ? 'Show in 3D' : 'Place in 3D'}</a><button class="btn primary" data-act="item-edit" data-id="${i.id}">${ic('edit')} Edit</button>`,
+  });
+}
+actions['item-edit'] = el => openItemForm(el.dataset.id);
+actions['item-new'] = () => openItemForm(null);
+actions['item-delete'] = async el => {
+  const i = itemOf(el.dataset.id); if (!i) return;
+  if (!(await confirmBox(`Delete “${i.name}”? This cannot be undone.`))) return;
+  S.items = S.items.filter(x => x.id !== i.id);
+  Object.values(S.layouts).forEach(l => l.objects = (l.objects || []).filter(o => o.itemId !== i.id));
+  commit(); closeModal(); toast('Item deleted'); route(true);
+};
+
+/* ---------- item form + AI scan ---------- */
+const AI_PROMPT = `You are filling in a home-inventory record from photos of a product, its label/sticker, its box, or a receipt.
+Return ONLY a JSON object with these keys (use null when not visible or unsure; NEVER guess serial numbers, prices or dates):
+{"name": "brand + product name, concise, e.g. 'LG 24in Smart Dishwasher'",
+ "type": "short category, e.g. Dishwasher, TV, Sofa",
+ "model": "model number exactly as printed",
+ "serial": "serial number exactly as printed",
+ "price": number in USD or null,
+ "purchaseDate": "YYYY-MM-DD" or null,
+ "store": "retailer name or null",
+ "warrantyEndDate": "YYYY-MM-DD" or null,
+ "length_in": number or null, "width_in": number or null, "height_in": number or null,
+ "dimensionsText": "dimensions as printed, or null",
+ "notes": "anything else useful (capacity, color, power rating, item number) in one short line, or null"}
+Use the items' real-world dimensions in inches if printed (length = left-to-right width, width = front-to-back depth, height = vertical).`;
+
+function resizeToJpeg(file, max = 1280) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res({ b64: c.toDataURL('image/jpeg', .85).split(',')[1], thumb: (() => { const t = document.createElement('canvas'); t.width = t.height = 54; const x = t.getContext('2d'); const m = Math.min(img.width, img.height); x.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, 54, 54); return t.toDataURL('image/jpeg', .6); })() }); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not read that image')); }; img.src = url;
+  });
+}
+async function geminiExtract(files, onThumb) {
+  const cfg = getCfg(); if (!cfg.geminiKey) throw new Error('Add your Gemini API key in Settings first.');
+  const parts = [{ text: AI_PROMPT }];
+  for (const f of files) { const r = await resizeToJpeg(f); onThumb && onThumb(r.thumb); parts.push({ inline_data: { mime_type: 'image/jpeg', data: r.b64 } }); }
+  const model = cfg.geminiModel || 'gemini-2.5-flash';
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
+    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || 'Gemini request failed (' + res.status + ')');
+  const txt = data?.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
+  try { return JSON.parse(txt.replace(/^```json\s*|```$/g, '').trim()); } catch { throw new Error('AI returned something unreadable. Try a clearer photo.'); }
+}
+
+function openItemForm(id, preset = {}) {
+  const editing = id ? itemOf(id) : null;
+  const i = editing ? structuredClone(editing) : { roomId: V.items.room !== 'all' ? V.items.room : S.rooms[0]?.id, name: '', type: '', model: '', serial: '', purchaseDate: '', price: null, store: '', warrantyType: 'none', warrantyDate: '', dimensions: '', notes: '', links: [], size: null, ...preset };
+  const types = [...new Set(S.items.map(x => (x.type || '').trim()).filter(Boolean))];
+  const stores = [...new Set(S.items.map(x => (x.store || '').trim()).filter(Boolean))];
+  const sz = i.size || {};
+  const field = (key, label, val, extra = '') => `<label class="f">${label}<input class="input" id="f-${key}" value="${esc(val ?? '')}" ${extra}></label>`;
+  openModal({
+    title: editing ? 'Edit item' : 'Add item', wide: true,
+    body: `
+    <div class="scan"><div class="info"><b>${ic('spark')} Fill it in from a photo</b><span class="mute sm">Snap the product, its sticker, or the receipt. AI reads the text and fills the fields. <u>The photo is never saved</u>, only the text it reads.</span></div>
+      <div class="btns"><label class="btn primary">${ic('cam')} Take photo<input type="file" accept="image/*" capture="environment" hidden id="scanCam"></label><label class="btn">Upload photos<input type="file" accept="image/*" multiple hidden id="scanFile"></label></div>
+      <div id="scanStatus" class="sm mute" style="width:100%"></div><div class="thumbs" id="thumbs"></div></div>
+    <div class="form">
+      <label class="f full">Name<input class="input" id="f-name" value="${esc(i.name)}" placeholder="e.g. LG Smart Dishwasher" autocomplete="off"></label>
+      <label class="f">Room<select class="input" id="f-roomId">${S.rooms.map(r => `<option value="${r.id}" ${r.id === i.roomId ? 'selected' : ''}>${r.icon} ${esc(r.name)}</option>`).join('')}</select></label>
+      <label class="f">Type<input class="input" id="f-type" list="dl-types" value="${esc(i.type)}" placeholder="Dishwasher, TV, Sofa…"><datalist id="dl-types">${types.map(t => `<option value="${esc(t)}">`).join('')}</datalist></label>
+      ${field('model', 'Model number', i.model)}${field('serial', 'Serial number', i.serial)}
+      <label class="f">Purchase date<input class="input" type="date" id="f-purchaseDate" value="${esc(i.purchaseDate)}"></label>
+      <label class="f">Price (USD)<input class="input" type="number" step="0.01" min="0" id="f-price" value="${i.price ?? ''}"></label>
+      <label class="f">Purchased from<input class="input" id="f-store" list="dl-stores" value="${esc(i.store)}"><datalist id="dl-stores">${stores.map(t => `<option value="${esc(t)}">`).join('')}</datalist></label>
+      <label class="f">Warranty<select class="input" id="f-warrantyType">${[['none', 'Not tracked / unknown'], ['date', 'Expires on a date'], ['lifetime', 'Lifetime'], ['expired', 'Expired (no date)']].map(([v, l]) => `<option value="${v}" ${i.warrantyType === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="f" id="wdWrap" style="${i.warrantyType === 'date' ? '' : 'display:none'}">Warranty expires<input class="input" type="date" id="f-warrantyDate" value="${esc(i.warrantyDate)}"></label>
+      <label class="f full">Dimensions (as written)<textarea class="input" id="f-dimensions" rows="2" placeholder='e.g. 24" W x 34" H x 25" D'>${esc(i.dimensions)}</textarea></label>
+      <div class="full"><div class="subh" style="margin-top:2px">Size for the 3D room (inches)</div><div class="form3">
+        <label class="f">Length (left-right)<input class="input" type="number" step="0.1" min="0" id="f-l" value="${sz.l ?? ''}"></label>
+        <label class="f">Width (front-back)<input class="input" type="number" step="0.1" min="0" id="f-w" value="${sz.w ?? ''}"></label>
+        <label class="f">Height<input class="input" type="number" step="0.1" min="0" id="f-h" value="${sz.h ?? ''}"></label></div></div>
+      <label class="f full">Notes<textarea class="input" id="f-notes" placeholder="Capacity, colour, item number…">${esc(i.notes)}</textarea></label>
+      <label class="f full">Links & manuals <span style="text-transform:none;font-weight:400">(one per line: Label | https://…)</span><textarea class="input" id="f-links" placeholder="Manual | https://…">${esc((i.links || []).map(l => `${l.label} | ${l.url}`).join('\n'))}</textarea></label>
+    </div>`,
+    footer: `<button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" data-act="item-save" data-id="${id || ''}">${editing ? 'Save changes' : 'Add item'}</button>`,
+    onMount: body => {
+      $('#f-warrantyType', body).addEventListener('change', e => { $('#wdWrap', body).style.display = e.target.value === 'date' ? '' : 'none'; });
+      const run = async e => {
+        const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+        const st = $('#scanStatus', body), th = $('#thumbs', body); th.innerHTML = '';
+        st.innerHTML = `<span class="spin"></span> Reading ${files.length > 1 ? files.length + ' photos' : 'photo'}…`;
+        try {
+          const d = await geminiExtract(files, t => th.insertAdjacentHTML('beforeend', `<img src="${t}" alt="">`));
+          const set = (id, v) => { if (v == null || v === '') return 0; const el = $('#f-' + id, body); if (!el) return 0; el.value = v; el.classList.remove('ai'); void el.offsetWidth; el.classList.add('ai'); return 1; };
+          let n = 0; n += set('name', d.name); n += set('type', d.type); n += set('model', d.model); n += set('serial', d.serial); n += set('price', d.price); n += set('purchaseDate', d.purchaseDate); n += set('store', d.store);
+          n += set('dimensions', d.dimensionsText); n += set('l', d.length_in); n += set('w', d.width_in); n += set('h', d.height_in);
+          if (d.notes) { const el = $('#f-notes', body); el.value = el.value ? el.value + '\n' + d.notes : d.notes; el.classList.add('ai'); n++; }
+          if (d.warrantyEndDate) { $('#f-warrantyType', body).value = 'date'; $('#wdWrap', body).style.display = ''; n += set('warrantyDate', d.warrantyEndDate); }
+          st.innerHTML = n ? `✨ Filled ${n} field${n > 1 ? 's' : ''}. Please double-check before saving. Add another photo (e.g. the label) to fill more.` : 'I could not read anything useful. Try a closer, brighter photo of the label.';
+        } catch (err) { st.innerHTML = `<span style="color:var(--bad)">${esc(err.message)}</span>`; }
+      };
+      $('#scanCam', body).addEventListener('change', run); $('#scanFile', body).addEventListener('change', run);
+      setTimeout(() => $('#f-name', body)?.focus(), 50);
+    },
+  });
+}
+actions['item-save'] = el => {
+  const g = k => ($('#f-' + k)?.value ?? '').trim();
+  if (!g('name')) { toast('Give the item a name', 'bad'); $('#f-name').focus(); return; }
+  const links = g('links').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const [a, ...b] = s.split('|'); return b.length ? { label: a.trim(), url: b.join('|').trim() } : { label: s.replace(/^https?:\/\//, '').slice(0, 40), url: s }; }).filter(l => /^https?:\/\//i.test(l.url));
+  const l = parseFloat(g('l')), w = parseFloat(g('w')), h = parseFloat(g('h'));
+  const wt = g('warrantyType');
+  const data = { roomId: g('roomId'), name: g('name'), type: g('type'), model: g('model'), serial: g('serial'), purchaseDate: g('purchaseDate'), price: g('price') === '' ? null : parseFloat(g('price')), store: g('store'), warrantyType: wt === 'date' && !g('warrantyDate') ? 'none' : wt, warrantyDate: wt === 'date' ? g('warrantyDate') : '', dimensions: g('dimensions'), notes: g('notes'), links, size: (l > 0 && w > 0 && h > 0) ? { l, w, h } : null };
+  const id = el.dataset.id;
+  if (id) { const it = itemOf(id); Object.assign(it, data); if (!data.size) delete it.size; } else S.items.push({ id: uid('i_'), createdAt: Date.now(), ...data });
+  if (!data.size && id) delete itemOf(id).size;
+  commit(); closeModal(); toast(id ? 'Saved' : 'Item added'); route(true);
+};
+
+/* ---------- rooms manager ---------- */
+actions['room-manage'] = () => {
+  const body = () => `<div class="plist">${S.rooms.map(r => `<div class="pi" style="cursor:default"><span>${r.icon}</span><span class="n">${esc(r.name)}</span><span class="mute sm">${S.items.filter(i => i.roomId === r.id).length} items</span><button class="btn ghost sm" data-act="room-rename" data-id="${r.id}">${ic('edit')}</button><button class="btn ghost sm" data-act="room-del" data-id="${r.id}">${ic('trash')}</button></div>`).join('')}</div>
+  <div class="form" style="margin-top:18px;grid-template-columns:80px 1fr auto;align-items:end"><label class="f">Icon<input class="input" id="nr-icon" value="🏠" maxlength="4"></label><label class="f">New room name<input class="input" id="nr-name" placeholder="e.g. Garage"></label><button class="btn primary" data-act="room-add">${ic('plus')} Add</button></div>`;
+  openModal({ title: 'Manage rooms', body: body(), onMount: () => { }, onClose: () => route(true) });
+  window.__roomBody = body;
+};
+const refreshRoomModal = () => { $('#modalBody').innerHTML = window.__roomBody(); };
+actions['room-add'] = () => { const n = $('#nr-name').value.trim(); if (!n) return; let id = slug(n); while (roomOf(id)) id += '-2'; S.rooms.push({ id, name: n, icon: $('#nr-icon').value.trim() || '🏠' }); commit(); refreshRoomModal(); };
+actions['room-rename'] = el => { const r = roomOf(el.dataset.id); const n = prompt('Room name', r.name); if (n && n.trim()) { r.name = n.trim(); commit(); refreshRoomModal(); } };
+actions['room-del'] = async el => {
+  const r = roomOf(el.dataset.id), n = S.items.filter(i => i.roomId === r.id).length;
+  if (n) { toast(`Move or delete the ${n} item${n > 1 ? 's' : ''} in ${r.name} first`, 'bad'); return; }
+  if (!(await confirmBox(`Delete the room “${r.name}”? Its 3D layout and renovation links will be removed.`))) return;
+  S.rooms = S.rooms.filter(x => x.id !== r.id); delete S.layouts[r.id]; S.renos.forEach(x => { if (x.roomId === r.id) x.roomId = ''; });
+  if (V.items.room === r.id) V.items.room = 'all'; commit(); refreshRoomModal();
+};
+
+/* ============ Renovations ============ */
+const RSTAT = { idea: ['Idea', 'violet'], planned: ['Planned', 'info'], active: ['In progress', 'warn'], hold: ['On hold', ''], done: ['Done', 'ok'] };
+const renoPill = s => `<span class="pill ${RSTAT[s]?.[1] || ''}">${RSTAT[s]?.[0] || s}</span>`;
+
+function renderReno() {
+  const f = V.reno;
+  setHeader('Renovations', `<button class="btn primary" data-act="reno-new">${ic('plus')} New project</button>`, 'Budgets, tasks and spending for every room');
+  const all = S.renos;
+  const list = all.filter(r => (f.status === 'all' || r.status === f.status) && (f.room === 'all' || r.roomId === f.room));
+  const tb = sum(all.map(r => r.budget)), ts = sum(all.flatMap(r => (r.expenses || []).map(e => e.amount)));
+  const byRoom = S.rooms.map(rm => ({ label: `${rm.icon} ${esc(rm.name)}`, value: sum(all.filter(r => r.roomId === rm.id).flatMap(r => (r.expenses || []).map(e => e.amount))) })).filter(x => x.value).sort((a, b) => b.value - a.value);
+  view().innerHTML = `
+  ${all.length ? `<div class="grid g4 kp" style="margin-bottom:18px">
+    <div class="card kpi hero"><div class="lab">Total budget</div><div class="val">${money(tb)}</div><div class="mute sm">${all.length} project${all.length > 1 ? 's' : ''}</div></div>
+    <div class="card kpi"><div class="lab">Spent so far</div><div class="val">${money(ts)}</div><div class="progress ${ts > tb ? 'over' : ''}" style="margin-top:8px"><div style="width:${tb ? Math.min(ts / tb * 100, 100) : 0}%"></div></div></div>
+    <div class="card kpi"><div class="lab">Remaining</div><div class="val" style="${tb - ts < 0 ? 'color:var(--bad)' : ''}">${money(tb - ts)}</div><div class="mute sm">${tb ? Math.round(ts / tb * 100) : 0}% of budget used</div></div>
+    <div class="card kpi"><div class="lab">In progress</div><div class="val">${all.filter(r => r.status === 'active').length}</div><div class="mute sm">${all.filter(r => r.status === 'done').length} finished</div></div></div>
+  ${byRoom.length ? `<div class="card" style="margin-bottom:18px"><h3>Spending by room</h3>${hbars(byRoom)}</div>` : ''}` : ''}
+  <div class="chips">${[['all', 'All']].concat(Object.entries(RSTAT).map(([k, v]) => [k, v[0]])).map(([k, l]) => `<button class="chip ${f.status === k ? 'on' : ''}" data-act="reno-filter" data-s="${k}">${l}</button>`).join('')}
+    <select class="input" id="renoRoom" style="width:auto;min-width:150px;margin-left:auto"><option value="all">All rooms</option>${S.rooms.map(r => `<option value="${r.id}" ${f.room === r.id ? 'selected' : ''}>${r.icon} ${esc(r.name)}</option>`).join('')}</select></div>
+  ${list.length ? `<div class="reno-grid">${list.map(r => { const s = renoStats(r), rm = roomOf(r.roomId); return `<div class="card reno-card" data-act="reno-open" data-id="${r.id}">
+    <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><h3>${esc(r.title)}</h3><div class="mute sm">${rm ? rm.icon + ' ' + esc(rm.name) : 'No room'}${r.due ? ' · due ' + fmtDate(r.due) : ''}</div></div>${renoPill(r.status)}</div>
+    <div><div style="display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:6px"><span><b>${money(s.spent)}</b> <span class="mute">spent</span></span><span class="mute">${money(r.budget)} budget</span></div><div class="progress ${s.over ? 'over' : ''}"><div style="width:${r.budget ? Math.min(s.spent / r.budget * 100, 100) : 0}%"></div></div></div>
+    <div><div style="display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:6px"><span class="mute">Tasks</span><span>${s.done}/${s.tasks} · ${s.pct}%</span></div><div class="progress"><div style="width:${s.pct}%"></div></div></div></div>`; }).join('')}</div>`
+      : `<div class="card empty"><div class="big">🔨</div><b>${all.length ? 'No projects match' : 'Plan your first renovation'}</b><p>Track the budget, to-do list and every expense, then design the new layout in <a href="#/rooms3d">3D Rooms</a>.</p><button class="btn primary" data-act="reno-new">${ic('plus')} New project</button></div>`}`;
+  $('#renoRoom')?.addEventListener('change', e => { f.room = e.target.value; renderReno(); });
+}
+actions['reno-filter'] = el => { V.reno.status = el.dataset.s; renderReno(); };
+actions['reno-new'] = () => openReno(null);
+actions['reno-open'] = el => openReno(el.dataset.id);
+
+function openReno(id) {
+  const base = { id: uid('r_'), title: '', roomId: V.items.room !== 'all' ? V.items.room : (S.rooms[0]?.id || ''), status: 'planned', budget: null, start: '', due: '', contractor: '', desc: '', tasks: [], expenses: [] };
+  const d = id ? structuredClone(S.renos.find(r => r.id === id)) : base;
+  const isNew = !id;
+  const draw = () => {
+    const s = renoStats(d);
+    $('#modalBody').innerHTML = `<div class="form">
+      <label class="f full">Project name<input class="input" id="r-title" value="${esc(d.title)}" placeholder="e.g. Kitchen remodel"></label>
+      <label class="f">Room<select class="input" id="r-roomId"><option value="">— none —</option>${S.rooms.map(r => `<option value="${r.id}" ${r.id === d.roomId ? 'selected' : ''}>${r.icon} ${esc(r.name)}</option>`).join('')}</select></label>
+      <label class="f">Status<select class="input" id="r-status">${Object.entries(RSTAT).map(([k, v]) => `<option value="${k}" ${d.status === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>
+      <label class="f">Budget (USD)<input class="input" type="number" min="0" step="1" id="r-budget" value="${d.budget ?? ''}"></label>
+      <label class="f">Contractor / who<input class="input" id="r-contractor" value="${esc(d.contractor)}" placeholder="Name or DIY"></label>
+      <label class="f">Start<input class="input" type="date" id="r-start" value="${esc(d.start)}"></label>
+      <label class="f">Target finish<input class="input" type="date" id="r-due" value="${esc(d.due)}"></label>
+      <label class="f full">Notes / scope<textarea class="input" id="r-desc" placeholder="What are you changing? Materials, colours, measurements…">${esc(d.desc)}</textarea></label></div>
+    <div class="subh">Budget <span class="right mute" style="text-transform:none;letter-spacing:0">${money(s.spent)} spent${d.budget ? ` of ${money(d.budget)}` : ''}</span></div>
+    ${d.budget ? `<div class="progress ${s.over ? 'over' : ''}" style="margin-bottom:10px"><div style="width:${Math.min(s.spent / d.budget * 100, 100)}%"></div></div>` : ''}
+    <div class="list">${d.expenses.map(e => `<div class="task"><span style="flex:1">${esc(e.desc)}${e.vendor ? ` <span class="mute sm">· ${esc(e.vendor)}</span>` : ''}</span><span class="mute sm">${fmtDate(e.date)}</span><b>${money2(e.amount)}</b><button class="btn ghost sm x" data-act="rx-del" data-id="${e.id}">${ic('x')}</button></div>`).join('') || '<div class="mute sm" style="padding:6px 0">No expenses yet</div>'}</div>
+    <div class="form" style="grid-template-columns:2fr 1fr 1fr auto;margin-top:10px;align-items:end"><label class="f">Expense<input class="input" id="rx-desc" placeholder="Cabinets, paint, labour…"></label><label class="f">Amount<input class="input" type="number" step="0.01" id="rx-amt"></label><label class="f">Date<input class="input" type="date" id="rx-date" value="${todayISO()}"></label><button class="btn" data-act="rx-add">${ic('plus')}</button></div>
+    <div class="subh">Tasks <span class="right mute" style="text-transform:none;letter-spacing:0">${s.done}/${s.tasks} done</span></div>
+    <div class="list">${d.tasks.map(t => `<div class="task ${t.done ? 'done' : ''}"><input type="checkbox" ${t.done ? 'checked' : ''} data-act="rt-toggle" data-id="${t.id}"><span>${esc(t.text)}</span><button class="btn ghost sm x" data-act="rt-del" data-id="${t.id}">${ic('x')}</button></div>`).join('') || '<div class="mute sm" style="padding:6px 0">No tasks yet</div>'}</div>
+    <div style="display:flex;gap:8px;margin-top:10px"><input class="input" id="rt-text" placeholder="Add a task, e.g. Pick tile, Book electrician…"><button class="btn" data-act="rt-add">${ic('plus')}</button></div>`;
+    $('#rt-text').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); actions['rt-add'](); } });
+    $('#rx-desc').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); actions['rx-add'](); } });
+  };
+  const grab = () => { ['title', 'roomId', 'status', 'contractor', 'start', 'due', 'desc'].forEach(k => { const el = $('#r-' + k); if (el) d[k] = el.value.trim ? el.value.trim() : el.value; }); const b = $('#r-budget'); if (b) d.budget = b.value === '' ? null : parseFloat(b.value); };
+  actions['rx-add'] = () => { const desc = $('#rx-desc').value.trim(), amt = parseFloat($('#rx-amt').value); if (!desc || isNaN(amt)) { toast('Add a description and amount', 'bad'); return; } grab(); d.expenses.push({ id: uid('e_'), desc, amount: amt, date: $('#rx-date').value || todayISO() }); draw(); $('#rx-desc').focus(); };
+  actions['rx-del'] = el => { grab(); d.expenses = d.expenses.filter(e => e.id !== el.dataset.id); draw(); };
+  actions['rt-add'] = () => { const t = $('#rt-text').value.trim(); if (!t) return; grab(); d.tasks.push({ id: uid('t_'), text: t, done: false }); draw(); $('#rt-text').focus(); };
+  actions['rt-del'] = el => { grab(); d.tasks = d.tasks.filter(t => t.id !== el.dataset.id); draw(); };
+  actions['rt-toggle'] = el => { grab(); const t = d.tasks.find(x => x.id === el.dataset.id); t.done = !t.done; draw(); };
+  actions['reno-save'] = () => {
+    grab(); if (!d.title) { toast('Name the project', 'bad'); return; }
+    if (isNew) S.renos.push(d); else S.renos[S.renos.findIndex(r => r.id === d.id)] = d;
+    commit(); closeModal(); toast('Project saved'); route(true);
+  };
+  actions['reno-delete'] = async () => { if (!(await confirmBox(`Delete “${d.title || 'this project'}”?`))) return; S.renos = S.renos.filter(r => r.id !== d.id); commit(); closeModal(); route(true); };
+  openModal({
+    title: isNew ? 'New renovation project' : 'Renovation project', wide: true, body: '',
+    footer: `${isNew ? '' : `<button class="btn danger" data-act="reno-delete">${ic('trash')} Delete</button>`}<span class="right"></span><a class="btn" href="#/rooms3d?room=${d.roomId || ''}">${ic('cube')} Open 3D room</a><button class="btn primary" data-act="reno-save">Save project</button>`,
+    onMount: draw
+  });
+}
+
+/* ============ 3D Rooms ============ */
+const R3 = { T: null, OC: null, token: 0, objs: new Map(), sel: null, drag: null, down: null };
+const SIZE_GUESS = [[/\btv\b|television/i, 62, 3, 36, 24], [/sofa|couch|sectional/i, 84, 36, 34, 0], [/refrig|fridge/i, 32, 35, 69, 0], [/dishwasher/i, 24, 25, 34, 0], [/range|oven|stove/i, 30, 29, 36, 0], [/microwave/i, 30, 16, 16, 66], [/washer|dryer/i, 27, 30, 39, 0], [/toilet/i, 15, 28, 30, 0], [/air ?fryer/i, 15, 15, 17, 36], [/juicer|blender/i, 8, 8, 16, 36], [/speaker|echo/i, 4, 4, 6, 0], [/camera|blink|floodlight/i, 4, 3, 3, 0], [/charger/i, 4, 4, 4, 0], [/airtag/i, 2, 2, 1, 0], [/\bhd\b|drive|ssd/i, 5, 3, 1, 0], [/bed|mattress/i, 80, 60, 24, 0], [/desk/i, 60, 30, 30, 0], [/table/i, 60, 36, 30, 0], [/chair/i, 24, 24, 36, 0], [/lamp/i, 12, 12, 60, 0]];
+function sizeFor(it) {
+  const s = (it.type || '') + ' ' + (it.name || ''); const g = SIZE_GUESS.find(x => x[0].test(s));
+  const elevGuess = g ? g[4] : 0;
+  if (it.size) return { l: it.size.l, w: it.size.w, h: it.size.h, elev: /microwave|\btv\b/i.test(s) ? elevGuess : 0 };
+  return g ? { l: g[1], w: g[2], h: g[3], elev: g[4] } : { l: 24, w: 24, h: 24, elev: 0 };
+}
+const OBJ_COLORS = ['#5eead4', '#60a5fa', '#a78bfa', '#f472b6', '#fbbf24', '#34d399', '#fb923c', '#38bdf8', '#c084fc', '#94a3b8'];
+const colorFor = s => { let h = 0; for (const c of String(s || 'x')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return OBJ_COLORS[h % OBJ_COLORS.length]; };
+const layoutOf = id => S.layouts[id];
+const objById = id => layoutOf(V.r3.room)?.objects.find(o => o.id === id);
+
+function renderRoom3D(params = {}) {
+  if (params.room && roomOf(params.room)) V.r3.room = params.room;
+  if (!roomOf(V.r3.room)) V.r3.room = S.rooms[0]?.id;
+  setHeader('3D Rooms', `<a class="btn" href="#/renovations">${ic('hammer')} Renovations</a>`, 'Build a room to scale, then place and click your things');
+  if (!S.rooms.length) { view().innerHTML = '<div class="card empty">Add a room first (Inventory → Rooms).</div>'; return; }
+  view().innerHTML = `<div class="r3 ${layoutOf(V.r3.room) ? '' : 'empty'}"><aside class="r3-panel" id="r3Panel"></aside>
+    <section class="r3-stage"><div id="r3Canvas"></div><div class="r3-toolbar" id="r3Tool"></div><div class="r3-info" id="r3Info"></div><div class="r3-msg" id="r3Msg"></div><div class="r3-hint" id="r3Hint"></div></section></div>`;
+  cleanupView = stop3D;
+  R3.focus = params.focus || null;
+  renderR3Panel();
+  if (layoutOf(V.r3.room)) start3D(); else showR3Msg(`<div><div style="font-size:3rem">📐</div><h3 style="color:var(--text);margin:8px 0">Build this room in 3D</h3><p>Enter the length, width and height in the Room panel,<br>then press <b>Create 3D room</b>.</p></div>`);
+}
+function showR3Msg(html) { const m = $('#r3Msg'); if (!m) return; m.innerHTML = html; m.classList.toggle('show', !!html); }
+
+function renderR3Panel() {
+  const rid = V.r3.room, lay = layoutOf(rid), p = $('#r3Panel'); if (!p) return;
+  const placedIds = new Set((lay?.objects || []).filter(o => o.itemId).map(o => o.itemId));
+  const unplaced = S.items.filter(i => i.roomId === rid && !placedIds.has(i.id));
+  const others = S.items.filter(i => i.roomId !== rid && !placedIds.has(i.id));
+  p.innerHTML = `
+  <div class="card"><h4>Room</h4>
+    <select class="input" id="r3Room">${S.rooms.map(r => `<option value="${r.id}" ${r.id === rid ? 'selected' : ''}>${r.icon} ${esc(r.name)}</option>`).join('')}</select>
+    <h4 style="margin-top:14px">Size in feet</h4>
+    <div class="form3"><label class="f">Length<input class="input" type="number" min="3" max="80" step="0.5" id="r3L" value="${lay?.l ?? 14}"></label><label class="f">Width<input class="input" type="number" min="3" max="80" step="0.5" id="r3W" value="${lay?.w ?? 12}"></label><label class="f">Height<input class="input" type="number" min="6" max="20" step="0.5" id="r3H" value="${lay?.h ?? 8}"></label></div>
+    <button class="btn primary" style="width:100%;margin-top:12px" data-act="r3-build">${lay ? 'Update size' : 'Create 3D room'}</button>
+    <p class="mute sm" style="margin:10px 0 0">${lay ? `${(lay.l * lay.w).toFixed(0)} sq ft · ${(lay.l * lay.w * lay.h).toFixed(0)} cu ft` : 'Length runs along the back wall, width runs front to back.'}</p></div>
+  ${lay ? `
+  <div class="card"><h4>Place your items (${unplaced.length})</h4>
+    <div class="plist">${unplaced.map(i => `<div class="pi" data-act="r3-place" data-id="${i.id}"><span>${typeEmoji(i)}</span><span class="n">${esc(i.name)}</span><span class="pill info">+ Place</span></div>`).join('') || `<div class="mute sm">${S.items.some(i => i.roomId === rid) ? 'Everything in this room is placed 🎉' : 'No items in this room yet. Add some in Inventory.'}</div>`}</div>
+    ${others.length ? `<select class="input" id="r3Other" style="margin-top:10px"><option value="">Place an item from another room…</option>${others.map(i => `<option value="${i.id}">${esc(i.name.slice(0, 48))}</option>`).join('')}</select>` : ''}</div>
+  <div class="card"><h4>In this room (${lay.objects.length})</h4><div class="plist" id="r3List">${lay.objects.map(o => `<div class="pi ${R3.sel === o.id ? 'on' : ''}" data-act="r3-select" data-id="${o.id}"><span>${objEmoji(o)}</span><span class="n">${esc(objName(o))}</span></div>`).join('') || '<div class="mute sm">Empty room</div>'}</div></div>
+  <div class="card"><h4>Add structure or a custom block</h4>
+    <div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn sm" style="flex:1" data-act="r3-struct" data-k="door">🚪 Door</button><button class="btn sm" style="flex:1" data-act="r3-struct" data-k="window">🪟 Window</button></div>
+    <div class="form3" style="grid-template-columns:2fr 1fr 1fr 1fr"><label class="f">Label<input class="input" id="cb-label" placeholder="Coffee table"></label><label class="f">L″<input class="input" type="number" id="cb-w" value="48"></label><label class="f">W″<input class="input" type="number" id="cb-d" value="24"></label><label class="f">H″<input class="input" type="number" id="cb-h" value="18"></label></div>
+    <button class="btn sm" style="width:100%;margin-top:10px" data-act="r3-block">${ic('plus')} Add block</button></div>` : ''}`;
+  $('#r3Room').addEventListener('change', e => { V.r3.room = e.target.value; R3.sel = null; stop3D(); renderRoom3D(); });
+  $('#r3Other')?.addEventListener('change', e => { if (e.target.value) placeItem(e.target.value); });
+}
+const objName = o => o.itemId ? (itemOf(o.itemId)?.name || 'Item') : (o.label || (o.kind === 'door' ? 'Door' : o.kind === 'window' ? 'Window' : 'Block'));
+const objEmoji = o => o.itemId ? typeEmoji(itemOf(o.itemId) || {}) : o.kind === 'door' ? '🚪' : o.kind === 'window' ? '🪟' : '🟦';
+
+actions['r3-build'] = () => {
+  const L = parseFloat($('#r3L').value), W = parseFloat($('#r3W').value), H = parseFloat($('#r3H').value);
+  if (!(L >= 3 && W >= 3 && H >= 6)) { toast('Enter a length and width of at least 3 ft and a height of at least 6 ft', 'bad'); return; }
+  const lay = layoutOf(V.r3.room) || (S.layouts[V.r3.room] = { l: L, w: W, h: H, objects: [] });
+  Object.assign(lay, { l: L, w: W, h: H }); lay.objects.forEach(o => clampObj(o, lay));
+  commit(); stop3D(); renderRoom3D();
+};
+actions['r3-place'] = el => placeItem(el.dataset.id);
+actions['r3-select'] = el => select(el.dataset.id);
+actions['r3-struct'] = el => {
+  const lay = layoutOf(V.r3.room), k = el.dataset.k;
+  const o = { id: uid('o_'), kind: k, x: lay.l / 2, z: 0, rot: 0, w: 36, d: 3, h: k === 'door' ? 80 : 48, elev: k === 'door' ? 0 : 36, color: k === 'door' ? '#b7791f' : '#7dd3fc' };
+  lay.objects.push(o); commit(); afterObjectsChanged(o.id);
+};
+actions['r3-block'] = () => {
+  const lay = layoutOf(V.r3.room); const w = parseFloat($('#cb-w').value) || 24, d = parseFloat($('#cb-d').value) || 24, h = parseFloat($('#cb-h').value) || 24;
+  const o = { id: uid('o_'), kind: 'block', label: $('#cb-label').value.trim() || 'Block', x: lay.l / 2, z: lay.w / 2, rot: 0, w, d, h, elev: 0, color: colorFor($('#cb-label').value || uid()) };
+  clampObj(o, lay); lay.objects.push(o); commit(); afterObjectsChanged(o.id);
+};
+function placeItem(itemId) {
+  const lay = layoutOf(V.r3.room), it = itemOf(itemId); if (!lay || !it) return;
+  const ex = lay.objects.find(o => o.itemId === itemId); if (ex) { select(ex.id); return; }
+  const s = sizeFor(it), n = lay.objects.length;
+  const o = { id: uid('o_'), kind: 'item', itemId, x: lay.l / 2 + ((n % 5) - 2) * .9, z: lay.w / 2 + (Math.floor(n / 5) % 4 - 1.5) * .9, rot: 0, w: s.l, d: s.w, h: s.h, elev: s.elev, color: colorFor(it.type || it.name) };
+  clampObj(o, lay); lay.objects.push(o); commit(); afterObjectsChanged(o.id);
+}
+function afterObjectsChanged(selectId) { R3.sel = selectId || R3.sel; renderR3Panel(); syncMeshes(); select(R3.sel, true); }
+
+/* ----- geometry helpers ----- */
+const snap = v => Math.round(v * 4) / 4;
+function extents(o) { const t = o.rot * Math.PI / 180; return [(Math.abs(Math.cos(t)) * o.w + Math.abs(Math.sin(t)) * o.d) / 24, (Math.abs(Math.sin(t)) * o.w + Math.abs(Math.cos(t)) * o.d) / 24]; }
+const clamp = (v, a, b) => Math.min(Math.max(v, a), Math.max(a, b));
+function snapToWall(o, lay) {
+  const d = [[o.z, 'N'], [lay.w - o.z, 'S'], [o.x, 'W'], [lay.l - o.x, 'E']].sort((a, b) => a[0] - b[0])[0][1], half = o.w / 24;
+  if (d === 'N' || d === 'S') { o.rot = 0; o.z = d === 'N' ? 0 : lay.w; o.x = clamp(o.x, half, lay.l - half); } else { o.rot = 90; o.x = d === 'W' ? 0 : lay.l; o.z = clamp(o.z, half, lay.w - half); }
+}
+function clampObj(o, lay) {
+  if (o.kind === 'door' || o.kind === 'window') { snapToWall(o, lay); return; }
+  const [hx, hz] = extents(o); o.x = clamp(o.x, hx, lay.l - hx); o.z = clamp(o.z, hz, lay.w - hz);
+}
+
+/* ----- scene ----- */
+async function start3D() {
+  const token = ++R3.token;
+  if (!R3.T) {
+    try { R3.T = await import('three'); R3.OC = (await import('three/addons/controls/OrbitControls.js')).OrbitControls; }
+    catch (e) { console.error(e); if (token === R3.token) showR3Msg('<div><div style="font-size:2.6rem">📡</div><h3 style="color:var(--text)">Could not load the 3D engine</h3><p>It loads from a CDN, so you need an internet connection the first time.<br>Reload the page once you are online.</p></div>'); return; }
+  }
+  if (token !== R3.token || !$('#r3Canvas')) return;
+  const T = R3.T, host = $('#r3Canvas'), lay = layoutOf(V.r3.room); if (!lay) return;
+  showR3Msg('');
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  host.appendChild(renderer.domElement);
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(42, 1, .1, 600);
+  const controls = new R3.OC(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = .08; controls.maxPolarAngle = Math.PI / 2 - .02; controls.minDistance = 2; controls.maxDistance = 150;
+  scene.add(new T.HemisphereLight(0xffffff, 0x556070, 1.05));
+  const sun = new T.DirectionalLight(0xffffff, 1.25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target);
+  Object.assign(R3, { renderer, scene, camera, controls, sun, roomGroup: new T.Group(), objGroup: new T.Group(), ray: new T.Raycaster(), plane: new T.Plane(new T.Vector3(0, 1, 0), 0), edit: V.r3.edit });
+  scene.add(R3.roomGroup, R3.objGroup);
+  buildRoomShell(); syncMeshes(); setView('iso'); buildToolbar();
+  const cv = renderer.domElement;
+  cv.addEventListener('pointerdown', onDown, true); cv.addEventListener('pointermove', onMove); cv.addEventListener('pointerup', onUp); cv.addEventListener('pointercancel', onUp);
+  R3.keyfn = e => { if (!R3.renderer || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return; const o = R3.sel && objById(R3.sel); if (!o || !R3.edit) return; if (e.key === 'r' || e.key === 'R') { rotateSel(90); } if (e.key === 'Delete' || e.key === 'Backspace') { removeSel(); e.preventDefault(); } };
+  window.addEventListener('keydown', R3.keyfn);
+  R3.ro = new ResizeObserver(resize3D); R3.ro.observe(host); resize3D();
+  const loop = () => { R3.raf = requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); }; loop();
+  $('#r3Hint').textContent = R3.edit ? 'Drag to move · R to rotate · Click for details · Drag empty space to orbit' : 'Click an item for details · Drag to orbit · Scroll to zoom';
+  if (R3.focus) { const it = R3.focus; R3.focus = null; const ex = lay.objects.find(o => o.itemId === it); ex ? select(ex.id) : placeItem(it); }
+  else if (R3.sel) select(R3.sel, true);
+}
+function stop3D() {
+  R3.token++;
+  if (R3.raf) cancelAnimationFrame(R3.raf); R3.raf = 0;
+  if (R3.keyfn) window.removeEventListener('keydown', R3.keyfn), R3.keyfn = null;
+  R3.ro?.disconnect(); R3.ro = null;
+  if (R3.renderer) { R3.controls.dispose(); R3.scene.traverse(o => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m?.map?.dispose(); m?.dispose(); }); }); R3.renderer.dispose(); R3.renderer.domElement.remove(); }
+  R3.renderer = R3.scene = R3.camera = R3.controls = null; R3.objs.clear(); R3.drag = R3.down = null;
+}
+function resize3D() { const h = $('#r3Canvas'); if (!h || !R3.renderer) return; const w = h.clientWidth, ht = h.clientHeight; if (!w || !ht) return; R3.renderer.setSize(w, ht, false); R3.camera.aspect = w / ht; R3.camera.updateProjectionMatrix(); }
+
+function textSprite(text, { size = 56, color = '#ffffff', bg = 'rgba(8,13,28,.78)', scale = .42 } = {}) {
+  const T = R3.T, c = document.createElement('canvas'), x = c.getContext('2d'); x.font = `700 ${size}px system-ui,sans-serif`;
+  const tw = Math.ceil(x.measureText(text).width) + 44; c.width = tw; c.height = size + 30; x.font = `700 ${size}px system-ui,sans-serif`;
+  x.fillStyle = bg; const r = 26; x.beginPath(); x.roundRect ? x.roundRect(0, 0, c.width, c.height, r) : x.rect(0, 0, c.width, c.height); x.fill();
+  x.fillStyle = color; x.textBaseline = 'middle'; x.fillText(text, 22, c.height / 2 + 2);
+  const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false, transparent: true })); sp.scale.set(c.width / c.height * scale, scale, 1); sp.renderOrder = 20; return sp;
+}
+function buildRoomShell() {
+  const T = R3.T, g = R3.roomGroup, lay = layoutOf(V.r3.room), { l, w, h } = lay;
+  while (g.children.length) { const c = g.children.pop(); c.geometry?.dispose(); }
+  const floor = new T.Mesh(new T.PlaneGeometry(l, w), new T.MeshStandardMaterial({ color: getCfg().theme === 'light' ? 0xe2cfae : 0x3b4a6b, roughness: .9 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(l / 2, 0, w / 2); floor.receiveShadow = true; g.add(floor);
+  const pts = []; for (let x = 0; x <= l; x++) pts.push(x, .005, 0, x, .005, w); for (let z = 0; z <= w; z++) pts.push(0, .005, z, l, .005, z);
+  const gl = new T.BufferGeometry(); gl.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
+  g.add(new T.LineSegments(gl, new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .09 })));
+  const wm = () => new T.MeshStandardMaterial({ color: getCfg().theme === 'light' ? 0xdbe4f2 : 0x8fa4c9, transparent: true, opacity: .26, side: T.FrontSide, depthWrite: false, roughness: 1 });
+  const mk = (pw, x, z, ry) => { const m = new T.Mesh(new T.PlaneGeometry(pw, h), wm()); m.position.set(x, h / 2, z); m.rotation.y = ry; g.add(m); };
+  mk(l, l / 2, 0, 0); mk(l, l / 2, w, Math.PI); mk(w, 0, w / 2, Math.PI / 2); mk(w, l, w / 2, -Math.PI / 2);
+  const edge = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(l, h, w)), new T.LineBasicMaterial({ color: 0x5eead4, transparent: true, opacity: .7 })); edge.position.set(l / 2, h / 2, w / 2); g.add(edge);
+  const a = textSprite(`${l} ft`, { scale: .55 }); a.position.set(l / 2, .15, w + 1); g.add(a);
+  const b = textSprite(`${w} ft`, { scale: .55 }); b.position.set(l + 1.1, .15, w / 2); g.add(b);
+  const c = textSprite(`${h} ft`, { scale: .5 }); c.position.set(-.8, h / 2, 0); g.add(c);
+  R3.sun.position.set(l * .7, h * 2.4, w * .15); R3.sun.target.position.set(l / 2, 0, w / 2);
+  const m = Math.max(l, w) * .85; Object.assign(R3.sun.shadow.camera, { left: -m, right: m, top: m, bottom: -m, near: .5, far: h * 8 }); R3.sun.shadow.camera.updateProjectionMatrix();
+}
+function setView(k) {
+  const lay = layoutOf(V.r3.room), { l, w, h } = lay, m = Math.max(l, w), c = R3.camera, ctl = R3.controls;
+  ctl.target.set(l / 2, 0, w / 2);
+  if (k === 'top') c.position.set(l / 2, m * 1.7 + h * .4, w / 2 + .01); else if (k === 'front') c.position.set(l / 2, h * .55, w / 2 + m * 1.7); else c.position.set(l / 2 + m * .8, m * .85 + h * .55, w / 2 + m * 1.2);
+  ctl.update();
+}
+function buildToolbar() {
+  const t = $('#r3Tool'); if (!t) return;
+  t.innerHTML = `<button class="btn sm ${R3.edit ? 'on' : ''}" data-act="r3-edit">${ic(R3.edit ? 'move' : 'eye')} ${R3.edit ? 'Edit layout' : 'View only'}</button>
+    <button class="btn sm" data-act="r3-view" data-v="iso">3D</button><button class="btn sm" data-act="r3-view" data-v="top">Top</button><button class="btn sm" data-act="r3-view" data-v="front">Front</button>
+    <button class="btn sm" data-act="r3-walls">Walls</button>`;
+}
+actions['r3-edit'] = () => { V.r3.edit = R3.edit = !R3.edit; buildToolbar(); renderInfo(); $('#r3Hint').textContent = R3.edit ? 'Drag to move · R to rotate · Click for details · Drag empty space to orbit' : 'Click an item for details · Drag to orbit · Scroll to zoom'; };
+actions['r3-view'] = el => setView(el.dataset.v);
+actions['r3-walls'] = () => { R3.roomGroup.children.forEach(c => { if (c.geometry?.type === 'PlaneGeometry' && c.rotation.x === 0) c.visible = !c.visible; }); };
+
+/* ----- objects ----- */
+function makeMesh(o) {
+  const T = R3.T, win = o.kind === 'window';
+  const geo = new T.BoxGeometry(o.w / 12, o.h / 12, o.d / 12);
+  const mat = new T.MeshStandardMaterial({ color: o.color, roughness: .5, metalness: .08, transparent: win, opacity: win ? .6 : 1 });
+  const m = new T.Mesh(geo, mat); const dw = win || o.kind === 'door'; m.castShadow = !dw; m.receiveShadow = !dw; m.userData.id = o.id;
+  m.add(new T.LineSegments(new T.EdgesGeometry(geo), new T.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: .4 })));
+  if (o.kind === 'item' || o.kind === 'block') { const s = textSprite(objName(o).slice(0, 26), { scale: .36 }); s.position.y = o.h / 24 + .45; s.visible = false; s.userData.label = true; m.add(s); }
+  applyTransform(o, m); return m;
+}
+function applyTransform(o, m) { m.position.set(o.x, o.elev / 12 + o.h / 24, o.z); m.rotation.y = -o.rot * Math.PI / 180; }
+function syncMeshes() {
+  if (!R3.renderer) return; const lay = layoutOf(V.r3.room);
+  for (const [id, m] of R3.objs) if (!lay.objects.find(o => o.id === id)) { R3.objGroup.remove(m); m.geometry.dispose(); R3.objs.delete(id); }
+  for (const o of lay.objects) if (!R3.objs.has(o.id)) { const m = makeMesh(o); R3.objs.set(o.id, m); R3.objGroup.add(m); }
+}
+function rebuildMesh(o) { const old = R3.objs.get(o.id); if (old) { R3.objGroup.remove(old); old.geometry.dispose(); } const m = makeMesh(o); R3.objs.set(o.id, m); R3.objGroup.add(m); highlight(); }
+function highlight() { for (const [id, m] of R3.objs) { const on = id === R3.sel; m.material.emissive.set(on ? 0x2dd4bf : 0x000000); m.material.emissiveIntensity = on ? .5 : 0; m.children.forEach(c => { if (c.userData.label) c.visible = on; }); } }
+function select(id, silent) {
+  R3.sel = id && objById(id) ? id : null; highlight(); renderInfo();
+  $$('#r3List .pi').forEach(e => e.classList.toggle('on', e.dataset.id === R3.sel));
+}
+function rotateSel(d) { const o = objById(R3.sel); if (!o) return; o.rot = ((o.rot + d) % 360 + 360) % 360; clampObj(o, layoutOf(V.r3.room)); applyTransform(o, R3.objs.get(o.id)); commit(); renderInfo(); }
+function removeSel() { const lay = layoutOf(V.r3.room); lay.objects = lay.objects.filter(o => o.id !== R3.sel); R3.sel = null; commit(); renderR3Panel(); syncMeshes(); renderInfo(); }
+actions['r3-rot'] = () => rotateSel(90);
+actions['r3-remove'] = () => removeSel();
+actions['r3-closeinfo'] = () => select(null);
+
+function renderInfo() {
+  const box = $('#r3Info'); if (!box) return; const o = R3.sel && objById(R3.sel);
+  if (!o) { box.classList.remove('show'); return; }
+  const it = o.itemId ? itemOf(o.itemId) : null, w = it ? warranty(it) : null, e = R3.edit;
+  const num = (k, lab, v) => `<label class="f">${lab}<input class="input" type="number" step="1" data-k="${k}" value="${Math.round(v * 10) / 10}" ${e ? '' : 'disabled'}></label>`;
+  box.innerHTML = `<button class="btn ghost sm x" data-act="r3-closeinfo">${ic('x')}</button>
+    <h4>${objEmoji(o)} ${esc(objName(o))}</h4>
+    ${it ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${it.type ? `<span class="pill violet">${esc(it.type)}</span>` : ''}<span class="pill ${w.cls}">${esc(w.label)}</span>${it.price != null ? `<span class="pill">${money2(it.price)}</span>` : ''}</div>
+      <div class="sm" style="opacity:.85;line-height:1.6">${it.model ? `Model: <b>${esc(it.model)}</b><br>` : ''}${it.serial ? `Serial: <b>${esc(it.serial)}</b><br>` : ''}${it.store ? `From ${esc(it.store)}${it.purchaseDate ? ' · ' + fmtDate(it.purchaseDate) : ''}` : ''}</div>
+      <button class="btn sm primary" style="margin-top:10px;width:100%" data-act="item-open" data-id="${it.id}">Open full details</button>` : `<div class="sm" style="opacity:.75">${o.kind === 'block' ? 'Custom block' : o.kind === 'door' ? 'Door (snaps to the nearest wall)' : 'Window (snaps to the nearest wall)'}</div>`}
+    ${e ? `<div class="mini">${num('w', 'Length″', o.w)}${num('d', 'Width″', o.d)}${num('h', 'Height″', o.h)}${num('elev', 'Off floor″', o.elev)}${num('rot', 'Angle°', o.rot)}${o.kind === 'block' ? `<label class="f">Colour<input class="input" type="color" data-k="color" value="${o.color}" style="padding:2px;height:34px"></label>` : '<span></span>'}</div>
+      <div style="display:flex;gap:8px"><button class="btn sm" style="flex:1" data-act="r3-rot">${ic('rot')} Rotate 90°</button><button class="btn sm danger" style="flex:1" data-act="r3-remove">${ic('trash')} Remove</button></div>` : ''}`;
+  box.classList.add('show');
+  $$('input[data-k]', box).forEach(inp => inp.addEventListener('change', () => {
+    const k = inp.dataset.k; o[k] = k === 'color' ? inp.value : (parseFloat(inp.value) || 0);
+    if (['w', 'd', 'h'].includes(k)) o[k] = Math.max(o[k], 1); if (k === 'rot') o.rot = ((o.rot % 360) + 360) % 360; if (k === 'elev') o.elev = Math.max(o.elev, 0);
+    clampObj(o, layoutOf(V.r3.room)); commit(); rebuildMesh(o); renderInfo();
+  }));
+}
+
+/* ----- pointer interaction ----- */
+function ndc(e) { const r = R3.renderer.domElement.getBoundingClientRect(); return new R3.T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); }
+function pick(e) { R3.ray.setFromCamera(ndc(e), R3.camera); const h = R3.ray.intersectObjects([...R3.objs.values()], false)[0]; return h ? h.object : null; }
+function floorPt(e) { R3.ray.setFromCamera(ndc(e), R3.camera); const v = new R3.T.Vector3(); return R3.ray.ray.intersectPlane(R3.plane, v) ? v : null; }
+function onDown(e) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const hit = pick(e); R3.down = { x: e.clientX, y: e.clientY, moved: false, id: hit?.userData.id || null };
+  if (hit && R3.edit) {
+    const o = objById(R3.down.id), p = floorPt(e);
+    if (o && p) { R3.drag = { id: o.id, ox: p.x - o.x, oz: p.z - o.z }; R3.controls.enabled = false; e.stopImmediatePropagation(); try { R3.renderer.domElement.setPointerCapture(e.pointerId); } catch { } select(o.id); }
+  }
+}
+function onMove(e) {
+  if (!R3.renderer) return;
+  if (R3.down && Math.hypot(e.clientX - R3.down.x, e.clientY - R3.down.y) > 4) R3.down.moved = true;
+  if (R3.drag && R3.down?.moved) {
+    const o = objById(R3.drag.id), p = floorPt(e); if (!o || !p) return; const lay = layoutOf(V.r3.room);
+    o.x = snap(p.x - R3.drag.ox); o.z = snap(p.z - R3.drag.oz); clampObj(o, lay); applyTransform(o, R3.objs.get(o.id)); R3.drag.did = true;
+  } else if (!R3.down) { R3.renderer.domElement.style.cursor = pick(e) ? (R3.edit ? 'grab' : 'pointer') : 'default'; }
+}
+function onUp(e) {
+  if (!R3.renderer) return;
+  if (R3.drag) { if (R3.drag.did) commit(); R3.controls.enabled = true; try { R3.renderer.domElement.releasePointerCapture(e.pointerId); } catch { } R3.drag = null; renderInfo(); }
+  else if (R3.down && !R3.down.moved) select(R3.down.id);
+  R3.down = null;
+}
+window.__hv = { get S() { return S; }, R3, actions };
+
+/* ============ Settings, export, report ============ */
+const RULES = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}`;
+function parseFirebaseConfig(text) {
+  const o = {}; for (const m of text.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']*)["']/g)) o[m[1]] = m[2];
+  return o.apiKey && o.projectId ? o : null;
+}
+function renderSettings() {
+  setHeader('Settings', '', 'Cloud sync, AI, backups and appearance');
+  const cfg = getCfg();
+  view().innerHTML = `<div class="grid g2" style="align-items:start">
+  <div class="card"><h3>${ic('cloud')} Cloud sync (Firebase)</h3><div id="syncBox"></div>
+    <label class="f" style="margin-top:14px">Firebase web config<textarea class="input" id="fbCfg" rows="6" placeholder='Paste the firebaseConfig from your Firebase project, e.g.&#10;const firebaseConfig = { apiKey: "…", authDomain: "…", projectId: "…", appId: "…" };'>${cfg.firebase ? esc(JSON.stringify(cfg.firebase, null, 2)) : ''}</textarea></label>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn primary" data-act="fb-save">Save &amp; connect</button><button class="btn" data-act="fb-signin">Sign in with Google</button><button class="btn" data-act="fb-signout">Sign out</button><button class="btn ghost" data-act="fb-now">Sync now</button></div>
+    <details style="margin-top:16px"><summary class="mute" style="cursor:pointer">One-time Firebase setup (2 minutes)</summary><ol class="mute sm" style="line-height:1.7;padding-left:18px">
+      <li>Use your existing Firebase project (or create one) → <b>Project settings → Your apps → Web</b> and copy the config above.</li>
+      <li><b>Authentication → Sign-in method</b>: enable <b>Google</b>. Under <b>Settings → Authorized domains</b> add the domain where this page is hosted.</li>
+      <li><b>Firestore Database</b>: create it, then paste these rules so only you can read your data:</li></ol>
+      <pre style="background:var(--surface2);padding:12px;border-radius:12px;overflow:auto;font-size:.78rem">${esc(RULES)}</pre>
+      <p class="mute sm">Your data lives at <code>users/&lt;your id&gt;/apps/homevault</code>, separate from your other apps. Photos are never uploaded, only text.</p></details></div>
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <div class="card"><h3>${ic('spark')} AI photo scan (Gemini)</h3><p class="mute sm" style="margin-top:-6px">Used to read product labels and receipts when you add an item. The key stays in this browser and is never synced.</p>
+      <label class="f">Gemini API key<input class="input" type="password" id="gKey" value="${esc(cfg.geminiKey || '')}" placeholder="AIza…" autocomplete="off"></label>
+      <label class="f" style="margin-top:10px">Model<input class="input" id="gModel" value="${esc(cfg.geminiModel || 'gemini-2.5-flash')}"></label>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" data-act="g-save">Save</button><button class="btn" data-act="g-test">Test key</button></div><div id="gMsg" class="sm mute" style="margin-top:8px"></div></div>
+    <div class="card"><h3>${ic('box')} Your data</h3><div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" data-act="exp-xlsx">Export Excel</button><button class="btn" data-act="exp-csv">Export CSV</button><button class="btn" data-act="exp-json">Backup (JSON)</button>
+      <label class="btn">Restore backup<input type="file" accept=".json,application/json" hidden id="impJson"></label></div>
+      <p class="mute sm">${S.items.length} items · ${S.rooms.length} rooms · ${S.renos.length} renovation projects · ${Object.keys(S.layouts).length} 3D rooms</p>
+      <button class="btn danger sm" data-act="reset-seed">Reset to the original Excel data</button></div>
+    <div class="card"><h3>Appearance</h3><button class="btn" data-act="theme">Switch to ${(cfg.theme || 'dark') === 'dark' ? 'light' : 'dark'} mode</button></div>
+  </div></div>`;
+  renderSettingsSync();
+  $('#impJson').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.rooms) || !Array.isArray(d.items)) throw 0; if (!(await confirmBox(`Replace everything with this backup (${d.items.length} items)?`, 'Restore'))) return; S = normalize(d); commit(); toast('Backup restored'); route(true); } catch { toast('That file is not a HomeVault backup', 'bad'); }
+  });
+}
+function renderSettingsSync() {
+  const b = $('#syncBox'); if (!b) return;
+  const st = sync.state, u = sync.user;
+  const map = { off: ['', 'Not connected. Your data is saved on this device only.'], connecting: ['busy', 'Connecting to Firebase…'], signedout: ['bad', 'Connected to Firebase. Sign in with Google to start syncing.'], syncing: ['busy', 'Syncing…'], synced: ['ok', `Synced${u ? ' as ' + (u.email || 'you') : ''}. Changes upload automatically.`], error: ['bad', sync.msg || 'Something went wrong.'], offline: ['bad', 'You appear to be offline.'] }[st];
+  b.innerHTML = `<div class="sync-chip" style="cursor:default"><span class="dot ${map[0]}"></span><span>${esc(map[1])}</span></div>`;
+}
+actions['fb-save'] = () => {
+  const raw = $('#fbCfg').value.trim(); if (!raw) { setCfg({ firebase: null }); toast('Firebase config removed'); sync.set('off'); return; }
+  const c = parseFirebaseConfig(raw); if (!c) { toast('Could not find apiKey and projectId in that text', 'bad'); return; }
+  setCfg({ firebase: c }); sync.inited = false; sync.init(); toast('Firebase config saved');
+};
+actions['fb-signin'] = async () => { if (!getCfg().firebase) { toast('Save your Firebase config first', 'bad'); return; } await sync.signIn(); };
+actions['fb-signout'] = async () => { await sync.signOut(); toast('Signed out'); };
+actions['fb-now'] = async () => { if (!sync.user) { toast('Sign in first', 'bad'); return; } S.updatedAt = Date.now(); persistLocal(); await sync.push(); toast('Synced'); };
+actions['g-save'] = () => { setCfg({ geminiKey: $('#gKey').value.trim(), geminiModel: $('#gModel').value.trim() || 'gemini-2.5-flash' }); toast('AI settings saved'); };
+actions['g-test'] = async () => {
+  actions['g-save'](); const m = $('#gMsg'); m.innerHTML = '<span class="spin"></span> Testing…'; const c = getCfg();
+  try { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.geminiModel)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': c.geminiKey }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with the word OK' }] }] }) }); const d = await r.json(); m.innerHTML = r.ok ? '<span style="color:var(--ok)">✓ Key works</span>' : `<span style="color:var(--bad)">${esc(d?.error?.message || 'Failed')}</span>`; } catch (e) { m.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
+};
+actions['reset-seed'] = async () => { if (!(await confirmBox('Replace everything with the original data from your Excel file? Your current items, renovations and 3D layouts will be lost.', 'Reset'))) return; S = normalize(structuredClone(SEED)); commit(); toast('Reset to the original Excel data'); route(true); };
+
+/* ----- exports ----- */
+function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+const warrText = i => { const w = warranty(i); return i.warrantyType === 'date' ? i.warrantyDate : w.key === 'none' ? '' : w.label; };
+const ROWS_HEAD = ['Name', 'Type', 'Model Number', 'Serial Number', 'Purchase Date', 'Price', 'Purchase from', 'Warranty', 'Dimensions', 'Manual / Notes'];
+const itemRow = i => [i.name, i.type, i.model, i.serial, i.purchaseDate, i.price ?? '', i.store, warrText(i), i.dimensions, [i.notes, ...(i.links || []).map(l => l.url)].filter(Boolean).join('\n')];
+actions['exp-json'] = () => download(`homevault-backup-${todayISO()}.json`, new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
+actions['exp-csv'] = () => {
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [['Room', ...ROWS_HEAD], ...S.items.map(i => [roomOf(i.roomId)?.name || '', ...itemRow(i)])];
+  download(`home-inventory-${todayISO()}.csv`, new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' }));
+};
+actions['exp-xlsx'] = async () => {
+  try {
+    if (!window.XLSX) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    const wb = XLSX.utils.book_new();
+    S.rooms.forEach(r => { const ws = XLSX.utils.aoa_to_sheet([ROWS_HEAD, ...S.items.filter(i => i.roomId === r.id).map(itemRow)]); ws['!cols'] = ROWS_HEAD.map((h, k) => ({ wch: k === 0 ? 46 : k === 9 ? 40 : 18 })); XLSX.utils.book_append_sheet(wb, ws, r.name.replace(/[\\/?*[\]:]/g, '').slice(0, 31) || 'Room'); });
+    XLSX.writeFile(wb, `Home_Inventory_${todayISO()}.xlsx`);
+  } catch (e) { console.error(e); toast('Could not load the Excel exporter (needs internet). Try CSV instead.', 'bad'); }
+};
+
+/* ----- insurance report ----- */
+function renderReport() {
+  setHeader('Insurance report', `<button class="btn primary no-print" data-act="print">${ic('print')} Print / Save PDF</button>`, 'A room-by-room record of everything you own');
+  const total = sum(S.items.map(i => i.price));
+  view().innerHTML = `<div class="report"><p class="mute">Generated ${fmtDate(todayISO())} · ${S.items.length} items · Total purchase value <b>${money2(total)}</b></p>
+  ${S.rooms.map(r => { const its = S.items.filter(i => i.roomId === r.id); if (!its.length) return ''; return `<h2>${r.icon} ${esc(r.name)} <span class="mute sm">· ${money2(sum(its.map(i => i.price)))}</span></h2>
+    <table><thead><tr><th>Item</th><th>Model</th><th>Serial</th><th>Purchased</th><th>Store</th><th>Warranty</th><th style="text-align:right">Price</th></tr></thead><tbody>${its.map(i => `<tr><td><b>${esc(i.name)}</b><br><span class="mute">${esc(i.type)}</span></td><td>${esc(i.model)}</td><td>${esc(i.serial)}</td><td>${fmtDate(i.purchaseDate)}</td><td>${esc(i.store)}</td><td>${esc(warrText(i) ? (i.warrantyType === 'date' ? fmtDate(i.warrantyDate) : warrText(i)) : '—')}</td><td style="text-align:right">${money2(i.price)}</td></tr>`).join('')}</tbody></table>`; }).join('')}</div>`;
+}
+actions['print'] = () => window.print();
+
+/* ============ boot ============ */
+applyTheme(); buildNav(); updateSyncChip(); route(); sync.init();
+
+
+</script>
+</body>
+</html>
