@@ -308,6 +308,9 @@ const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^
 /* ---------- config (device-local: keys never sync) ---------- */
 function getCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch { return {}; } }
 function setCfg(patch) { localStorage.setItem(CFG_KEY, JSON.stringify({ ...getCfg(), ...patch })); }
+const DEFAULT_GEMINI = 'gemini-3.5-flash-lite';
+/* the old default (gemini-2.5-flash) was retired for new API keys; treat it as "use the current default" */
+function geminiModel() { const m = (getCfg().geminiModel || '').trim(); return !m || m === 'gemini-2.5-flash' ? DEFAULT_GEMINI : m; }
 function applyTheme() { document.documentElement.dataset.theme = getCfg().theme || 'dark'; }
 
 /* ---------- state ---------- */
@@ -391,59 +394,52 @@ function confirmBox(msg, okLabel = 'Delete') {
   });
 }
 
-/* ---------- Firebase sync ---------- */
+/* ---------- Firebase Realtime Database sync (room-code pattern, like the other apps) ---------- */
+const SYNC_PATH = 'homevault_rooms';
 const sync = {
-  state: 'off', msg: '', fb: null, user: null, unsub: null, timer: null, inited: false,
+  state: 'off', msg: '', fb: null, unsub: null, timer: null, inited: false,
+  code() { return (getCfg().syncCode || '').trim(); },
   set(state, msg = '') { this.state = state; this.msg = msg; updateSyncChip(); if (location.hash.startsWith('#/settings')) renderSettingsSync(); },
+  stop() { try { this.unsub && this.unsub(); } catch { } this.unsub = null; this.fb = null; this.inited = false; clearTimeout(this.timer); },
   async init() {
-    const cfg = getCfg().firebase;
+    const cfg = getCfg().firebase, code = this.code();
     if (!cfg) { this.set('off'); return; }
+    if (code.length < 12) { this.set('nocode'); return; }
     if (this.inited) return; this.inited = true;
     try {
       this.set('connecting');
-      const [app, auth, fs] = await Promise.all([import(`${FB_CDN}/firebase-app.js`), import(`${FB_CDN}/firebase-auth.js`), import(`${FB_CDN}/firebase-firestore.js`)]);
-      const a = app.initializeApp(cfg, 'homevault'); const au = auth.getAuth(a); const db = fs.getFirestore(a);
-      this.fb = { app, auth, fs, au, db };
-      try { await auth.getRedirectResult(au); } catch (e) { this.set('error', e.message); }
-      auth.onAuthStateChanged(au, u => { this.user = u; u ? this.listen() : (this.stopListen(), this.set('signedout')); });
+      const [app, db] = await Promise.all([import(`${FB_CDN}/firebase-app.js`), import(`${FB_CDN}/firebase-database.js`)]);
+      const a = app.getApps().find(x => x.name === 'homevault') || app.initializeApp(cfg, 'homevault');
+      const d = db.getDatabase(a);
+      this.fb = { db, ref: db.ref(d, `${SYNC_PATH}/${code}`) };
+      this.listen();
     } catch (e) { console.error(e); this.inited = false; this.set(navigator.onLine ? 'error' : 'offline', e.message); }
   },
-  ref() { const { fs, db } = this.fb; return fs.doc(db, 'users', this.user.uid, 'apps', 'homevault'); },
   listen() {
-    this.stopListen(); this.set('syncing');
-    this.unsub = this.fb.fs.onSnapshot(this.ref(), snap => {
-      if (snap.metadata.hasPendingWrites) return;
-      const d = snap.data();
-      if (!d) { this.push(true); return; }
-      if ((d.updatedAt || 0) > (S.updatedAt || 0)) {
-        try { S = normalize(JSON.parse(d.payload)); S.updatedAt = d.updatedAt; persistLocal(); route(true); toast('Synced from cloud'); } catch (e) { console.error(e); }
-      } else if ((d.updatedAt || 0) < (S.updatedAt || 0)) { this.push(true); }
+    this.set('syncing');
+    this.unsub = this.fb.db.onValue(this.fb.ref, snap => {
+      const d = snap.val();
+      if (!d || !d.payload) { this.push(true); return; }
+      const remote = d.updatedAt || 0;
+      if (remote > (S.updatedAt || 0)) {
+        try { S = normalize(JSON.parse(d.payload)); S.updatedAt = remote; persistLocal(); route(true); toast('Synced from cloud'); } catch (e) { console.error(e); }
+      } else if (remote < (S.updatedAt || 0)) { this.push(); return; }
       this.set('synced');
-    }, err => { console.error(err); this.set('error', err.code === 'permission-denied' ? 'Permission denied: check your Firestore rules (see Settings).' : err.message); });
+    }, err => { console.error(err); this.set('error', /permission/i.test(err.message || err.code) ? 'Permission denied. Add the homevault_rooms rule in Firebase (see Settings).' : err.message); });
   },
-  stopListen() { this.unsub && this.unsub(); this.unsub = null; },
-  schedule() { if (!this.user || !this.fb) return; this.set('syncing'); clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 900); },
+  schedule() { if (!this.fb) return; this.set('syncing'); clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 900); },
   async push(force = false) {
-    if (!this.user || !this.fb) return;
+    if (!this.fb) return;
     try {
       if (force && !S.updatedAt) { S.updatedAt = Date.now(); persistLocal(); }
-      await this.fb.fs.setDoc(this.ref(), { payload: JSON.stringify(S), updatedAt: S.updatedAt });
+      await this.fb.db.set(this.fb.ref, { payload: JSON.stringify(S), updatedAt: S.updatedAt });
       this.set('synced');
-    } catch (e) { console.error(e); this.set('error', e.code === 'permission-denied' ? 'Permission denied: check your Firestore rules (see Settings).' : e.message); }
+    } catch (e) { console.error(e); this.set('error', /permission/i.test(e.message || e.code) ? 'Permission denied. Add the homevault_rooms rule in Firebase (see Settings).' : e.message); }
   },
-  async signIn() {
-    if (!this.fb) { await this.init(); if (!this.fb) return; }
-    const { auth, au } = this.fb; const p = new auth.GoogleAuthProvider();
-    try { await auth.signInWithPopup(au, p); }
-    catch (e) {
-      if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/popup-closed-by-user'].includes(e.code) && e.code !== 'auth/popup-closed-by-user') { await auth.signInWithRedirect(au, p); }
-      else this.set('error', e.code === 'auth/unauthorized-domain' ? 'This web address is not authorized in Firebase (Authentication → Settings → Authorized domains).' : e.message);
-    }
-  },
-  async signOut() { if (this.fb) await this.fb.auth.signOut(this.fb.au); },
+  restart() { this.stop(); return this.init(); },
 };
 function updateSyncChip() {
-  const m = { off: ['', 'Local only'], connecting: ['busy', 'Connecting…'], signedout: ['bad', 'Sign in to sync'], syncing: ['busy', 'Syncing…'], synced: ['ok', 'Synced'], error: ['bad', 'Sync problem'], offline: ['bad', 'Offline'] }[sync.state] || ['', ''];
+  const m = { off: ['', 'Local only'], nocode: ['bad', 'Add a sync code'], connecting: ['busy', 'Connecting…'], syncing: ['busy', 'Syncing…'], synced: ['ok', 'Synced'], error: ['bad', 'Sync problem'], offline: ['bad', 'Offline'] }[sync.state] || ['', ''];
   $$('#syncDot').forEach(d => d.className = 'dot ' + m[0]); $('#syncTxt').textContent = m[1];
 }
 
@@ -658,13 +654,16 @@ async function geminiExtract(files, onThumb) {
   const cfg = getCfg(); if (!cfg.geminiKey) throw new Error('Add your Gemini API key in Settings first.');
   const parts = [{ text: AI_PROMPT }];
   for (const f of files) { const r = await resizeToJpeg(f); onThumb && onThumb(r.thumb); parts.push({ inline_data: { mime_type: 'image/jpeg', data: r.b64 } }); }
-  const model = cfg.geminiModel || 'gemini-2.5-flash';
+  const model = geminiModel();
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
-    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } })
+    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json' } })
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data?.error?.message || 'Gemini request failed (' + res.status + ')');
+  if (!res.ok) {
+    const msg = data?.error?.message || 'Gemini request failed (' + res.status + ')';
+    throw new Error(/no longer available|not found|deprecated/i.test(msg) ? `The AI model “${model}” is not available for your key. Open Settings and set the model to ${DEFAULT_GEMINI}.` : msg);
+  }
   const txt = data?.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
   try { return JSON.parse(txt.replace(/^```json\s*|```$/g, '').trim()); } catch { throw new Error('AI returned something unreadable. Try a clearer photo.'); }
 }
@@ -1083,11 +1082,13 @@ function onUp(e) {
 window.__hv = { get S() { return S; }, R3, actions };
 
 /* ============ Settings, export, report ============ */
-const RULES = `rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+const RULES = `{
+  "rules": {
+    "homevault_rooms": {
+      "$roomId": {
+        ".read": "$roomId.length >= 12",
+        ".write": "$roomId.length >= 12"
+      }
     }
   }
 }`;
@@ -1095,23 +1096,23 @@ function parseFirebaseConfig(text) {
   const o = {}; for (const m of text.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']*)["']/g)) o[m[1]] = m[2];
   return o.apiKey && o.projectId ? o : null;
 }
+const newSyncCode = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); };
 function renderSettings() {
   setHeader('Settings', '', 'Cloud sync, AI, backups and appearance');
   const cfg = getCfg();
   view().innerHTML = `<div class="grid g2" style="align-items:start">
-  <div class="card"><h3>${ic('cloud')} Cloud sync (Firebase)</h3><div id="syncBox"></div>
-    <label class="f" style="margin-top:14px">Firebase web config<textarea class="input" id="fbCfg" rows="6" placeholder='Paste the firebaseConfig from your Firebase project, e.g.&#10;const firebaseConfig = { apiKey: "…", authDomain: "…", projectId: "…", appId: "…" };'>${cfg.firebase ? esc(JSON.stringify(cfg.firebase, null, 2)) : ''}</textarea></label>
-    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn primary" data-act="fb-save">Save &amp; connect</button><button class="btn" data-act="fb-signin">Sign in with Google</button><button class="btn" data-act="fb-signout">Sign out</button><button class="btn ghost" data-act="fb-now">Sync now</button></div>
-    <details style="margin-top:16px"><summary class="mute" style="cursor:pointer">One-time Firebase setup (2 minutes)</summary><ol class="mute sm" style="line-height:1.7;padding-left:18px">
-      <li>Use your existing Firebase project (or create one) → <b>Project settings → Your apps → Web</b> and copy the config above.</li>
-      <li><b>Authentication → Sign-in method</b>: enable <b>Google</b>. Under <b>Settings → Authorized domains</b> add the domain where this page is hosted.</li>
-      <li><b>Firestore Database</b>: create it, then paste these rules so only you can read your data:</li></ol>
-      <pre style="background:var(--surface2);padding:12px;border-radius:12px;overflow:auto;font-size:.78rem">${esc(RULES)}</pre>
-      <p class="mute sm">Your data lives at <code>users/&lt;your id&gt;/apps/homevault</code>, separate from your other apps. Photos are never uploaded, only text.</p></details></div>
+  <div class="card"><h3>${ic('cloud')} Cloud sync (Firebase Realtime Database)</h3><div id="syncBox"></div>
+    <label class="f" style="margin-top:14px">Firebase web config <span style="text-transform:none;font-weight:400">(same project as your other apps)</span><textarea class="input" id="fbCfg" rows="5" placeholder='Paste the firebaseConfig, e.g.&#10;const firebaseConfig = { apiKey: "…", authDomain: "…", databaseURL: "…", projectId: "…", appId: "…" };'>${cfg.firebase ? esc(JSON.stringify(cfg.firebase, null, 2)) : ''}</textarea></label>
+    <label class="f" style="margin-top:12px">Sync code <span style="text-transform:none;font-weight:400">(12+ characters. Use the same code on every device. Keep it private, it works like a password.)</span>
+      <div style="display:flex;gap:8px"><input class="input" id="syncCode" value="${esc(cfg.syncCode || '')}" placeholder="e.g. k3m9x2…" autocomplete="off" spellcheck="false"><button class="btn" data-act="code-gen" type="button">Generate</button></div></label>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn primary" data-act="fb-save">Save &amp; connect</button><button class="btn" data-act="fb-now">Sync now</button><button class="btn ghost" data-act="fb-off">Turn sync off</button></div>
+    <details style="margin-top:16px"><summary class="mute" style="cursor:pointer">Firebase rules to add (one time)</summary>
+      <p class="mute sm">In the Firebase console go to <b>Realtime Database → Rules</b> and add this block next to your other apps' blocks, then <b>Publish</b>. Your data is stored at <code>homevault_rooms/&lt;your sync code&gt;</code>, separate from everything else. Photos are never uploaded, only text.</p>
+      <pre style="background:var(--surface2);padding:12px;border-radius:12px;overflow:auto;font-size:.78rem">${esc(RULES)}</pre><button class="btn sm" data-act="copy-rules">Copy rules block</button></details></div>
   <div style="display:flex;flex-direction:column;gap:18px">
     <div class="card"><h3>${ic('spark')} AI photo scan (Gemini)</h3><p class="mute sm" style="margin-top:-6px">Used to read product labels and receipts when you add an item. The key stays in this browser and is never synced.</p>
       <label class="f">Gemini API key<input class="input" type="password" id="gKey" value="${esc(cfg.geminiKey || '')}" placeholder="AIza…" autocomplete="off"></label>
-      <label class="f" style="margin-top:10px">Model<input class="input" id="gModel" value="${esc(cfg.geminiModel || 'gemini-2.5-flash')}"></label>
+      <label class="f" style="margin-top:10px">Model<input class="input" id="gModel" value="${esc(geminiModel())}"></label>
       <div style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" data-act="g-save">Save</button><button class="btn" data-act="g-test">Test key</button></div><div id="gMsg" class="sm mute" style="margin-top:8px"></div></div>
     <div class="card"><h3>${ic('box')} Your data</h3><div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" data-act="exp-xlsx">Export Excel</button><button class="btn" data-act="exp-csv">Export CSV</button><button class="btn" data-act="exp-json">Backup (JSON)</button>
@@ -1128,22 +1129,24 @@ function renderSettings() {
 }
 function renderSettingsSync() {
   const b = $('#syncBox'); if (!b) return;
-  const st = sync.state, u = sync.user;
-  const map = { off: ['', 'Not connected. Your data is saved on this device only.'], connecting: ['busy', 'Connecting to Firebase…'], signedout: ['bad', 'Connected to Firebase. Sign in with Google to start syncing.'], syncing: ['busy', 'Syncing…'], synced: ['ok', `Synced${u ? ' as ' + (u.email || 'you') : ''}. Changes upload automatically.`], error: ['bad', sync.msg || 'Something went wrong.'], offline: ['bad', 'You appear to be offline.'] }[st];
+  const map = { off: ['', 'Not connected. Your data is saved on this device only.'], nocode: ['bad', 'Add a sync code (12+ characters) to start syncing.'], connecting: ['busy', 'Connecting to Firebase…'], syncing: ['busy', 'Syncing…'], synced: ['ok', 'Synced. Changes upload automatically on every device using this code.'], error: ['bad', sync.msg || 'Something went wrong.'], offline: ['bad', 'You appear to be offline.'] }[sync.state];
   b.innerHTML = `<div class="sync-chip" style="cursor:default"><span class="dot ${map[0]}"></span><span>${esc(map[1])}</span></div>`;
 }
+actions['code-gen'] = () => { $('#syncCode').value = newSyncCode(); };
+actions['copy-rules'] = async () => { try { await navigator.clipboard.writeText(RULES); toast('Rules block copied'); } catch { toast('Select the text and copy it manually', 'bad'); } };
 actions['fb-save'] = () => {
-  const raw = $('#fbCfg').value.trim(); if (!raw) { setCfg({ firebase: null }); toast('Firebase config removed'); sync.set('off'); return; }
-  const c = parseFirebaseConfig(raw); if (!c) { toast('Could not find apiKey and projectId in that text', 'bad'); return; }
-  setCfg({ firebase: c }); sync.inited = false; sync.init(); toast('Firebase config saved');
+  const raw = $('#fbCfg').value.trim(), code = $('#syncCode').value.trim();
+  const c = raw ? parseFirebaseConfig(raw) : null;
+  if (!c) { toast('Could not find apiKey and projectId in the Firebase config', 'bad'); return; }
+  if (code.length < 12) { toast('The sync code needs at least 12 characters (tap Generate)', 'bad'); return; }
+  setCfg({ firebase: c, syncCode: code }); sync.restart(); toast('Sync settings saved');
 };
-actions['fb-signin'] = async () => { if (!getCfg().firebase) { toast('Save your Firebase config first', 'bad'); return; } await sync.signIn(); };
-actions['fb-signout'] = async () => { await sync.signOut(); toast('Signed out'); };
-actions['fb-now'] = async () => { if (!sync.user) { toast('Sign in first', 'bad'); return; } S.updatedAt = Date.now(); persistLocal(); await sync.push(); toast('Synced'); };
-actions['g-save'] = () => { setCfg({ geminiKey: $('#gKey').value.trim(), geminiModel: $('#gModel').value.trim() || 'gemini-2.5-flash' }); toast('AI settings saved'); };
+actions['fb-off'] = () => { setCfg({ firebase: null, syncCode: '' }); sync.stop(); sync.set('off'); renderSettings(); toast('Sync turned off. Your data stays on this device.'); };
+actions['fb-now'] = async () => { if (!sync.fb) { toast('Save your Firebase config and sync code first', 'bad'); return; } S.updatedAt = Date.now(); persistLocal(); await sync.push(); toast('Synced'); };
+actions['g-save'] = () => { setCfg({ geminiKey: $('#gKey').value.trim(), geminiModel: $('#gModel').value.trim() || DEFAULT_GEMINI }); toast('AI settings saved'); };
 actions['g-test'] = async () => {
   actions['g-save'](); const m = $('#gMsg'); m.innerHTML = '<span class="spin"></span> Testing…'; const c = getCfg();
-  try { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.geminiModel)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': c.geminiKey }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with the word OK' }] }] }) }); const d = await r.json(); m.innerHTML = r.ok ? '<span style="color:var(--ok)">✓ Key works</span>' : `<span style="color:var(--bad)">${esc(d?.error?.message || 'Failed')}</span>`; } catch (e) { m.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
+  try { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel())}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': c.geminiKey }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with the word OK' }] }] }) }); const d = await r.json(); m.innerHTML = r.ok ? '<span style="color:var(--ok)">✓ Key works</span>' : `<span style="color:var(--bad)">${esc(d?.error?.message || 'Failed')}</span>`; } catch (e) { m.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
 };
 actions['reset-seed'] = async () => { if (!(await confirmBox('Replace everything with the original data from your Excel file? Your current items, renovations and 3D layouts will be lost.', 'Reset'))) return; S = normalize(structuredClone(SEED)); commit(); toast('Reset to the original Excel data'); route(true); };
 
