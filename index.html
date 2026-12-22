@@ -1113,13 +1113,14 @@ const roomClass = (lv, r) => r.type === 'finished' && roomCeil(lv, r) < 7 ? 'low
 const sq = (n, d = 0) => (n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' sq ft');
 
 function parseFeet(s) {
-  s = String(s).trim().toLowerCase().replace(/feet|foot|ft/g, "'").replace(/inches|inch|in/g, '"').replace(/[′’]/g, "'").replace(/[″”]/g, '"');
+  s = String(s).trim().toLowerCase().replace(/feet|foot|ft/g, "'").replace(/inches|inch|in\b/g, '"').replace(/[′’‘]/g, "'").replace(/[″”“]/g, '"');
+  s = s.replace(/(\d+)\s+(\d+)\s*\/\s*(\d+)/g, (_, a, b, c) => String(+a + (+b) / (+c))).replace(/(\d+)\s*\/\s*(\d+)/g, (_, b, c) => String((+b) / (+c)));
   let m = s.match(/^(\d+(?:\.\d+)?)\s*'\s*(?:(\d+(?:\.\d+)?)\s*"?)?$/); if (m) return +m[1] + (+(m[2] || 0)) / 12;
   m = s.match(/^(\d+(?:\.\d+)?)\s*"$/); if (m) return +m[1] / 12;
   m = s.match(/^(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/); if (m) return +m[1] + (+m[2]) / 12;
   m = s.match(/^(\d+(?:\.\d+)?)$/); return m ? +m[1] : NaN;
 }
-const fmtFt = f => { const t = Math.round(f * 12), ft = Math.floor(t / 12), i = t % 12; return i ? `${ft}′ ${i}″` : `${ft}′`; };
+const fmtFt = f => { const q = Math.round(f * 48), ft = Math.floor(q / 48), r = q % 48, i = Math.floor(r / 4), fr = ['', '1/4', '1/2', '3/4'][r % 4], parts = []; if (i) parts.push(i); if (fr) parts.push(fr); return parts.length ? `${ft}′ ${parts.join(' ')}″` : `${ft}′`; };
 function levelElevs() {
   const L = S.house.levels; let g = L.findIndex(l => !l.below); if (g < 0) g = 0; const e = []; e[g] = 0;
   for (let i = g + 1; i < L.length; i++) e[i] = e[i - 1] + L[i - 1].ceiling + 1;
@@ -1300,6 +1301,9 @@ function refreshPanel() {
     <div style="margin-top:12px"><button class="btn danger sm" data-act="h-dellevel">${ic('trash')} Delete this level</button></div></div>`}
   <div class="card"><h4>Add rooms by size</h4><textarea class="input" id="hBulk" rows="4" placeholder="One per line, e.g.&#10;Kitchen 12x14&#10;Primary bedroom 14'6 x 16&#10;Hall 4 x 18"></textarea>
     <div style="display:flex;gap:8px;margin-top:8px"><select class="input" id="hBulkType">${Object.entries(HT).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select><button class="btn primary" data-act="h-bulk">Add</button></div></div>
+  <div class="card"><h4>Draw a room from its walls</h4><input class="input" id="hWalkName" placeholder="Room name, e.g. Living Room" style="margin-bottom:8px"><textarea class="input" id="hWalk" rows="6" placeholder="One wall per line, starting at the top-left corner and going clockwise:&#10;E 20' 1/4&quot;&#10;S 17' 3 1/4&quot;&#10;W 4' 9 1/4&quot;"></textarea>
+    <p class="mute sm" style="margin:6px 0 8px">N = up, S = down, E = right, W = left. For an angled wall, put two on one line, like <code>W 13" N 6 3/4"</code>. The last wall closes by itself.</p>
+    <button class="btn primary" data-act="h-walk">Draw room</button></div>
   <div class="card"><h4>Square footage</h4>${areaSummaryHtml(true)}<p class="mute sm" style="margin:0">Inside-wall figures come from the rooms you drew. ANSI Z765 is measured on the <b>outside</b> of the finished living area, so trace the outer walls on each floor for that number.</p></div>`;
 }
 function roomCardHtml(lv, r) {
@@ -1335,6 +1339,24 @@ actions['h-delroom'] = async () => { const r = curLevel().rooms.find(x => x.id =
 actions['h-delop'] = el => { const r = curLevel().rooms.find(x => x.id === H.sel); r.openings = r.openings.filter(o => o.id !== el.dataset.id); commit(); refreshPlan(); refreshPanel(); };
 actions['h-rmoutline'] = () => { curLevel().outline = null; H.selOutline = false; commit(); refreshPlan(); refreshPanel(); };
 actions['h-dellevel'] = async () => { const lv = curLevel(); if (S.house.levels.length < 2) { toast('Keep at least one level', 'bad'); return; } if (!(await confirmBox(`Delete “${lv.name}” and its ${lv.rooms.length} rooms?`))) return; S.house.levels = S.house.levels.filter(l => l.id !== lv.id); H.level = null; commit(); renderHouse(); };
+actions['h-walk'] = () => {
+  const lv = curLevel(), name = $('#hWalkName').value.trim() || `Room ${lv.rooms.length + 1}`, lines = $('#hWalk').value.split('\n').map(t => t.trim()).filter(Boolean);
+  if (!lines.length) { toast('Enter at least three walls', 'bad'); return; }
+  let x = 0, y = 0; const pts = [[0, 0]];
+  for (const ln of lines) {
+    const re = /([NSEW])\s*([^NSEW]+)/g; let m, any = false, dx = 0, dy = 0;
+    while ((m = re.exec(ln))) { const L = parseFeet(m[2]); if (isNaN(L)) { toast(`Could not read “${ln}”`, 'bad'); return; } any = true; if (m[1] === 'E') dx += L; else if (m[1] === 'W') dx -= L; else if (m[1] === 'N') dy -= L; else dy += L; }
+    if (!any) { toast(`Start each wall with N, S, E or W: “${ln}”`, 'bad'); return; }
+    x += dx; y += dy; pts.push([x, y]);
+  }
+  const gap = Math.hypot(pts[pts.length - 1][0], pts[pts.length - 1][1]); if (gap < .05) pts.pop();
+  if (pts.length < 3) { toast('A room needs at least 3 corners', 'bad'); return; }
+  const bb = bboxOf(lv.rooms.map(r => r.pts)), ox = bb ? bb.x1 + 2 : 0, oy = bb ? bb.y0 : 0;
+  const type = /garage/i.test(name) ? 'garage' : /porch|deck|patio/i.test(name) ? 'outdoor' : /storage|utility|mechanical|crawl|attic/i.test(name) ? 'unfinished' : 'finished';
+  const r = { id: uid('hr_'), name, type, roomId: (S.rooms.find(z => z.name.toLowerCase() === name.toLowerCase()) || {}).id || '', ceiling: null, pts: pts.map(p => [p[0] + ox, p[1] + oy]), openings: [] };
+  lv.rooms.push(r); H.sel = r.id; commit(); fitPlan(); refreshPlan(); refreshPanel();
+  toast(gap >= .05 ? `Room added. The last wall was closed with a ${fmtFt(gap)} line.` : `${name} added: ${polyArea(r.pts).toFixed(1)} sq ft`);
+};
 actions['h-bulk'] = () => {
   const lv = curLevel(), type = $('#hBulkType').value, lines = $('#hBulk').value.split('\n').map(s => s.trim()).filter(Boolean); if (!lines.length) return;
   const bb = bboxOf(lv.rooms.map(r => r.pts)); let x = bb ? bb.x1 + 2 : 0, y = bb ? bb.y0 : 0, rowH = 0, added = 0; const startX = x;
