@@ -1298,6 +1298,9 @@ function refreshPanel() {
     <div class="form" style="grid-template-columns:1fr 1fr"><label class="f">Level name<input class="input" data-hf="lv-name" value="${esc(lv.name)}"></label><label class="f">Ceiling height (ft)<input class="input" type="number" step="0.25" min="5" max="20" data-hf="lv-ceil" value="${lv.ceiling}"></label></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:.9rem"><input type="checkbox" data-hf="lv-below" ${lv.below ? 'checked' : ''}> Below grade (basement)</label>
     ${lv.outline ? `<div class="sm" style="margin-top:10px">Outer walls: <b>${sq(polyArea(lv.outline), 1)}</b> <button class="btn ghost sm" data-act="h-rmoutline">Remove</button></div>` : `<p class="mute sm" style="margin:10px 0 0">Use <b>Draw outer walls</b> to trace the outside of the finished space. That gives the ANSI-style number.</p>`}
+    <div class="subh">Turn this whole floor</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="h-rot" data-s="level" data-d="ccw">↺ Turn left 90°</button><button class="btn sm" data-act="h-rot" data-s="level" data-d="cw">↻ Turn right 90°</button><button class="btn sm" data-act="h-flip" data-s="level" data-a="x">⇋ Mirror left–right</button><button class="btn sm" data-act="h-flip" data-s="level" data-a="y">⇵ Flip top–bottom</button></div>
+    <p class="mute sm" style="margin:6px 0 0">The dashed outline is the floor below. Turn this floor until it lines up, then drag if it needs a nudge.</p>
     <div style="margin-top:12px"><button class="btn danger sm" data-act="h-dellevel">${ic('trash')} Delete this level</button></div></div>`}
   <div class="card"><h4>Add rooms by size</h4><textarea class="input" id="hBulk" rows="4" placeholder="One per line, e.g.&#10;Kitchen 12x14&#10;Primary bedroom 14'6 x 16&#10;Hall 4 x 18"></textarea>
     <div style="display:flex;gap:8px;margin-top:8px"><select class="input" id="hBulkType">${Object.entries(HT).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select><button class="btn primary" data-act="h-bulk">Add</button></div></div>
@@ -1319,6 +1322,8 @@ function roomCardHtml(lv, r) {
     <p class="mute sm" style="margin:8px 0 0">Type feet and inches, like 12' 6" or 12.5, then press Enter.</p>
     ${(r.openings || []).length ? `<div class="subh">Doors &amp; windows</div>${r.openings.map(o => `<div class="task"><span>${o.kind === 'door' ? '🚪 Door' : '🪟 Window'} on wall ${o.edge + 1}</span><input class="input" style="width:80px;margin-left:auto" data-hf="o-w" data-id="${o.id}" value="${fmtFt(o.w)}"><button class="btn ghost sm" data-act="h-delop" data-id="${o.id}">${ic('x')}</button></div>`).join('')}` : ''}
     ${r.roomId ? `<div class="sm mute" style="margin-top:12px">${inv.length} inventory item${inv.length === 1 ? '' : 's'} here · ${money(sum(inv.map(i => i.price)))}</div>` : ''}
+    <div class="subh">Turn this room</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="h-rot" data-s="room" data-d="ccw">↺ Turn left 90°</button><button class="btn sm" data-act="h-rot" data-s="room" data-d="cw">↻ Turn right 90°</button><button class="btn sm" data-act="h-flip" data-s="room" data-a="x">⇋ Mirror left–right</button><button class="btn sm" data-act="h-flip" data-s="room" data-a="y">⇵ Flip top–bottom</button></div>
     <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">${r.roomId ? `<a class="btn sm" href="#/rooms3d?room=${r.roomId}">${ic('cube')} Arrange items</a>` : ''}<button class="btn danger sm" data-act="h-delroom">${ic('trash')} Delete room</button></div></div>`;
 }
 document.addEventListener('change', e => {
@@ -1335,6 +1340,20 @@ function setEdge(r, i, L) {
   const proj = q => (q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1], pb = proj(b);
   r.pts.forEach(q => { if (proj(q) >= pb - 1e-6) { q[0] += u[0] * delta; q[1] += u[1] * delta; } });
 }
+function xformShapes(scope, fn, mirror) {
+  const lv = curLevel(), rooms = scope === 'room' ? lv.rooms.filter(x => x.id === H.sel) : lv.rooms;
+  const lists = rooms.map(r => r.pts); if (scope !== 'room' && lv.outline) lists.push(lv.outline);
+  const bb = bboxOf(lists); if (!bb) return; const cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
+  const mv = q => { const [x, y] = fn(q[0] - cx, q[1] - cy); return [Math.round((cx + x) * 1e4) / 1e4, Math.round((cy + y) * 1e4) / 1e4]; };
+  rooms.forEach(r => {
+    r.pts = r.pts.map(mv); const n = r.pts.length;
+    if (mirror) { r.pts.reverse(); (r.openings || []).forEach(o => { o.edge = (n - 2 - o.edge + 2 * n) % n; o.t = 1 - o.t; }); }
+  });
+  if (scope !== 'room' && lv.outline) { lv.outline = lv.outline.map(mv); if (mirror) lv.outline.reverse(); }
+  commit(); refreshPlan(); refreshPanel();
+}
+actions['h-rot'] = el => xformShapes(el.dataset.s, el.dataset.d === 'cw' ? (x, y) => [-y, x] : (x, y) => [y, -x], false);
+actions['h-flip'] = el => xformShapes(el.dataset.s, el.dataset.a === 'x' ? (x, y) => [-x, y] : (x, y) => [x, -y], true);
 actions['h-delroom'] = async () => { const r = curLevel().rooms.find(x => x.id === H.sel); if (r && await confirmBox(`Delete “${r.name}”?`)) deleteRoom(r.id); };
 actions['h-delop'] = el => { const r = curLevel().rooms.find(x => x.id === H.sel); r.openings = r.openings.filter(o => o.id !== el.dataset.id); commit(); refreshPlan(); refreshPanel(); };
 actions['h-rmoutline'] = () => { curLevel().outline = null; H.selOutline = false; commit(); refreshPlan(); refreshPanel(); };
