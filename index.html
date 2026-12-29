@@ -1098,6 +1098,14 @@ window.__hv = { get S() { return S; }, R3, actions };
 const HT = { finished: ['Finished living space', '#5eead4'], unfinished: ['Unfinished / storage', '#fbbf24'], garage: ['Garage', '#94a3b8'], outdoor: ['Porch / deck (not counted)', '#34d399'] };
 const H = { mode: 'plan', level: null, tool: 'select', sel: null, snap: 1, vb: null, draw: null, drag: null, vis: {}, explode: 0, walls: true };
 const HR = { token: 0 };
+function hSnap() { return JSON.stringify(S.house); }
+function hcommit() { commit(); const h = (H.hist ||= []), j = hSnap(); if (h[h.length - 1] !== j) { h.push(j); if (h.length > 60) h.shift(); } }
+function hUndo() {
+  const h = H.hist || []; if (h.length < 2) { toast('Nothing to undo', 'bad'); return; }
+  h.pop(); S.house = JSON.parse(h[h.length - 1]); H.sel = null; H.selStair = null; H.selOutline = false; H.draw = null; commit();
+  if (H.mode === '3d') { buildHouseScene(); return; } refreshPlan(); refreshPanel(); toast('Undone');
+}
+actions['h-undo'] = () => hUndo();
 
 function defaultHouse() {
   const mk = (name, below, c) => ({ id: uid('L'), name, below, ceiling: c, rooms: [], outline: null });
@@ -1157,7 +1165,7 @@ function areaSummaryHtml(compact) {
 function renderHouse() {
   if (!H.level || !S.house.levels.find(l => l.id === H.level)) H.level = (S.house.levels.find(l => !l.below) || S.house.levels[0]).id;
   setHeader('House', `<div class="seg"><button data-act="h-mode" data-m="plan" class="${H.mode === 'plan' ? 'on' : ''}" style="font-weight:650">Floor plan</button><button data-act="h-mode" data-m="3d" class="${H.mode === '3d' ? 'on' : ''}" style="font-weight:650">3D house</button></div><a class="btn" href="#/report">${ic('print')} Report</a>`, 'Draw every room, get the square footage, then walk through it in 3D');
-  cleanupView = stopHouse3D;
+  cleanupView = stopHouse3D; if (!H.hist) H.hist = [hSnap()];
   if (H.mode === '3d') renderHouse3D(); else renderPlan();
 }
 actions['h-mode'] = el => { stopHouse3D(); H.mode = el.dataset.m; H.draw = null; renderHouse(); };
@@ -1168,7 +1176,7 @@ function levelChips(toggle) {
     ${toggle ? '' : `<button class="chip" data-act="h-addlevel">+ Level</button>`}</div>`;
 }
 actions['h-level'] = el => { H.level = el.dataset.id; H.sel = null; H.draw = null; H.vb = null; renderPlan(); };
-actions['h-addlevel'] = () => { const n = prompt('Name for the new level', 'Attic'); if (!n) return; const lv = { id: uid('L'), name: n.trim(), below: false, ceiling: 8, rooms: [], outline: null }; S.house.levels.push(lv); H.level = lv.id; commit(); renderPlan(); };
+actions['h-addlevel'] = () => { const n = prompt('Name for the new level', 'Attic'); if (!n) return; const lv = { id: uid('L'), name: n.trim(), below: false, ceiling: 8, rooms: [], outline: null }; S.house.levels.push(lv); H.level = lv.id; hcommit(); renderPlan(); };
 
 /* ---------- 2D plan editor ---------- */
 function renderPlan() {
@@ -1179,11 +1187,12 @@ function renderPlan() {
 }
 function buildTools() {
   const t = (k, l, i) => `<button class="btn sm ${H.tool === k ? 'on' : ''}" data-act="h-tool" data-t="${k}">${l}</button>`;
-  $('#hTools').innerHTML = `${t('select', 'Select / move')}${t('room', 'Draw room')}${t('outline', 'Draw outer walls')}${t('door', 'Door')}${t('window', 'Window')}
+  $('#hTools').innerHTML = `${t('select', 'Select / move')}${t('room', 'Draw room')}${t('outline', 'Draw outer walls')}${t('door', 'Door')}${t('closet', 'Closet door')}${t('window', 'Window')}${t('stairs', 'Stairs')}
+    <button class="btn sm" data-act="h-undo">↶ Undo</button>
     <select class="input" id="hSnap" style="width:auto;padding:5px 8px;font-size:.82rem"><option value="1" ${H.snap === 1 ? 'selected' : ''}>Snap 1 ft</option><option value="0.5" ${H.snap === .5 ? 'selected' : ''}>Snap 6 in</option><option value="0.0833333333" ${H.snap < .1 ? 'selected' : ''}>Snap 1 in</option></select>
     <span class="right"></span><button class="btn sm" data-act="h-zoom" data-z="0.8">+</button><button class="btn sm" data-act="h-zoom" data-z="1.25">−</button><button class="btn sm" data-act="h-fit">Fit</button>`;
   $('#hSnap').addEventListener('change', e => { H.snap = parseFloat(e.target.value); });
-  const hint = { select: 'Drag a room to move it, drag a corner to reshape, drag empty space to pan, scroll to zoom.', room: 'Click each corner of the room. Click the first corner (or double-click) to finish. Hold Shift for square corners. Esc cancels.', outline: 'Click around the OUTSIDE face of the finished living area (leave the garage out). Click the first corner to finish.', door: 'Click a wall of a room to add a door.', window: 'Click a wall of a room to add a window.' }[H.tool];
+  const hint = { select: 'Drag a room to move it, drag a corner to reshape. Double-click a corner to delete it, double-click a wall to add a corner. Ctrl+Z undoes.', room: 'Click each corner of the room. Click the first corner (or double-click) to finish. Hold Shift for square corners. Esc cancels.', outline: 'Click around the OUTSIDE face of the finished living area (leave the garage out). Click the first corner to finish.', door: 'Click a wall of a room to add a door.', closet: 'Click a wall to add a wide closet (bifold) door.', stairs: 'Click where the stairs start to place them, then set the direction, size and half-wall in the side panel.', window: 'Click a wall of a room to add a window.' }[H.tool];
   $('#hHint').textContent = hint;
 }
 actions['h-tool'] = el => { H.tool = el.dataset.t; H.draw = null; buildTools(); refreshPlan(); };
@@ -1210,9 +1219,10 @@ function refreshPlan() {
   lv.rooms.forEach(r => {
     const c = HT[r.type][1], on = H.sel === r.id, cls = roomClass(lv, r), ctr = polyCentroid(r.pts), ar = polyArea(r.pts);
     s += `<polygon data-room="${r.id}" points="${r.pts.map(p => p.join(',')).join(' ')}" fill="${c}" fill-opacity="${on ? .38 : .2}" stroke="${on ? '#fff' : c}" ${sw(on ? 1.8 : 1.3)} stroke-linejoin="round" style="cursor:${H.tool === 'select' ? 'move' : 'crosshair'}"/>`;
-    (r.openings || []).forEach(o => { const a = r.pts[o.edge], b = r.pts[(o.edge + 1) % r.pts.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], p = [a[0] + (b[0] - a[0]) * o.t, a[1] + (b[1] - a[1]) * o.t], h = o.w / 2; s += `<line x1="${p[0] - d[0] * h}" y1="${p[1] - d[1] * h}" x2="${p[0] + d[0] * h}" y2="${p[1] + d[1] * h}" stroke="${o.kind === 'door' ? '#f59e0b' : '#38bdf8'}" ${sw(o.kind === 'door' ? 3.4 : 2.6)} stroke-linecap="butt" pointer-events="none"/>`; });
+    (r.openings || []).forEach(o => { const a = r.pts[o.edge], b = r.pts[(o.edge + 1) % r.pts.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], p = [a[0] + (b[0] - a[0]) * o.t, a[1] + (b[1] - a[1]) * o.t], h = o.w / 2; s += `<line x1="${p[0] - d[0] * h}" y1="${p[1] - d[1] * h}" x2="${p[0] + d[0] * h}" y2="${p[1] + d[1] * h}" stroke="${o.kind === 'door' ? '#f59e0b' : o.kind === 'closet' ? '#fb923c' : '#38bdf8'}" ${sw(o.kind === 'window' ? 2.6 : 3.4)} stroke-linecap="butt" pointer-events="none"/>`; });
     s += `<text x="${ctr[0]}" y="${ctr[1]}" text-anchor="middle" font-size="${u * 2}" font-weight="700" fill="var(--text)" pointer-events="none">${esc(r.name)}</text><text x="${ctr[0]}" y="${ctr[1] + u * 2.3}" text-anchor="middle" font-size="${u * 1.6}" fill="var(--mute)" pointer-events="none">${ar.toFixed(1)} sq ft${cls === 'low' ? ' · low ceiling' : ''}</text>`;
   });
+  (lv.stairs || []).forEach(st => { s += stairSvg(st, u, sw); });
   const sr = lv.rooms.find(r => r.id === H.sel);
   if (sr) { sr.pts.forEach((p, i) => { const q = sr.pts[(i + 1) % sr.pts.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < .5) return; s += `<text x="${(p[0] + q[0]) / 2}" y="${(p[1] + q[1]) / 2 - u * .9}" text-anchor="middle" font-size="${u * 1.45}" fill="#fff" stroke="rgba(0,0,0,.6)" stroke-width="${u * .35}" paint-order="stroke" pointer-events="none">${fmtFt(L)}</text>`; });
     sr.pts.forEach((p, i) => s += `<circle data-room="${sr.id}" data-v="${i}" cx="${p[0]}" cy="${p[1]}" r="${u * 1.1}" fill="#fff" stroke="var(--accent2)" ${sw(1.5)} style="cursor:grab"/>`); }
@@ -1234,18 +1244,22 @@ function bindPlan() {
   const svg = $('#planSvg'); const lv = () => curLevel();
   svg.addEventListener('pointerdown', e => {
     if (e.button && e.button !== 0) return; const p = svgPt(e), t = e.target;
+    const now = Date.now(), lt = H.lastTap; H.lastTap = { t: now, x: e.clientX, y: e.clientY };
+    if (lt && now - lt.t < 400 && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < 10 && H.tool === 'select' && H.sel) { const r0 = lv().rooms.find(x => x.id === H.sel); if (r0 && hitCornerOrEdge(r0, p)) { H.lastTap = null; H.drag = null; dbl(e); return; } }
     if (H.tool === 'room' || H.tool === 'outline') {
       let q = snapPt(p); const d = H.draw || (H.draw = { kind: H.tool, pts: [], cur: null });
       if (e.shiftKey && d.pts.length) { const a = d.pts[d.pts.length - 1]; Math.abs(q[0] - a[0]) > Math.abs(q[1] - a[1]) ? q[1] = a[1] : q[0] = a[0]; }
       if (d.pts.length >= 3 && Math.hypot(q[0] - d.pts[0][0], q[1] - d.pts[0][1]) < H.vb.w / 70) { closeDraw(); return; }
       d.pts.push(q); refreshPlan(); return;
     }
-    if (H.tool === 'door' || H.tool === 'window') { addOpening(p); return; }
+    if (H.tool === 'door' || H.tool === 'window' || H.tool === 'closet') { addOpening(p); return; }
+    if (H.tool === 'stairs') { placeStairs(snapPt(p)); return; }
     svg.setPointerCapture(e.pointerId);
-    if (t.dataset.v !== undefined) { const isO = t.dataset.outline; H.drag = { type: 'vertex', outline: !!isO, room: t.dataset.room, i: +t.dataset.v, moved: false }; }
-    else if (t.dataset.room) { H.sel = t.dataset.room; H.selOutline = false; const r = lv().rooms.find(x => x.id === H.sel); H.drag = { type: 'move', outline: false, room: H.sel, start: snapPt(p), orig: r.pts.map(q => [...q]), moved: false }; refreshPanel(); }
+    if (t.dataset.stair) { H.selStair = t.dataset.stair; H.sel = null; H.selOutline = false; const st = curStair(); H.drag = { type: 'smove', start: snapPt(p), ox: st.x, oy: st.y, moved: false }; refreshPanel(); }
+    else if (t.dataset.v !== undefined) { const isO = t.dataset.outline; H.drag = { type: 'vertex', outline: !!isO, room: t.dataset.room, i: +t.dataset.v, moved: false }; }
+    else if (t.dataset.room) { H.sel = t.dataset.room; H.selOutline = false; H.selStair = null; const r = lv().rooms.find(x => x.id === H.sel); H.drag = { type: 'move', outline: false, room: H.sel, start: snapPt(p), orig: r.pts.map(q => [...q]), moved: false }; refreshPanel(); }
     else if (t.dataset.outline) { H.selOutline = true; H.sel = null; H.drag = { type: 'move', outline: true, start: snapPt(p), orig: lv().outline.map(q => [...q]), moved: false }; refreshPanel(); }
-    else { const had = H.sel || H.selOutline; H.sel = null; H.selOutline = false; H.drag = { type: 'pan', cx: e.clientX, cy: e.clientY, vb0: { ...H.vb }, moved: false }; if (had) refreshPanel(); }
+    else { const had = H.sel || H.selOutline || H.selStair; H.sel = null; H.selOutline = false; H.selStair = null; H.drag = { type: 'pan', cx: e.clientX, cy: e.clientY, vb0: { ...H.vb }, moved: false }; if (had) refreshPanel(); }
     refreshPlan();
   });
   svg.addEventListener('pointermove', e => {
@@ -1254,12 +1268,20 @@ function bindPlan() {
     const d = H.drag; if (!d) return; d.moved = true;
     if (d.type === 'pan') { const sc = d.vb0.w / svg.clientWidth; H.vb.x = d.vb0.x - (e.clientX - d.cx) * sc; H.vb.y = d.vb0.y - (e.clientY - d.cy) * sc; }
     else if (d.type === 'vertex') { const pts = d.outline ? lv().outline : lv().rooms.find(r => r.id === d.room).pts; pts[d.i] = snapPt(p, (d.outline ? 'o:' : d.room + ':') + d.i); }
+    else if (d.type === 'smove') { const st = curStair(), q = snapPt(p); if (st) { st.x = d.ox + q[0] - d.start[0]; st.y = d.oy + q[1] - d.start[1]; } }
     else if (d.type === 'move') { const q = snapPt(p), dx = q[0] - d.start[0], dy = q[1] - d.start[1], tgt = d.outline ? lv().outline : lv().rooms.find(r => r.id === d.room).pts; tgt.forEach((pt, i) => { pt[0] = d.orig[i][0] + dx; pt[1] = d.orig[i][1] + dy; }); }
     refreshPlan();
   });
-  const up = () => { const d = H.drag; H.drag = null; if (d && d.moved && d.type !== 'pan') { commit(); refreshPanel(); } };
+  const up = () => { const d = H.drag; H.drag = null; if (d && d.moved && d.type !== 'pan') { hcommit(); refreshPanel(); } };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-  svg.addEventListener('dblclick', () => { if (H.draw) closeDraw(true); });
+  svg.addEventListener('dblclick', e => { if (H.draw) closeDraw(true); });
+  const dbl = e => {
+    if (H.tool !== 'select') return; const r = lv().rooms.find(x => x.id === H.sel); if (!r) return;
+    const h = hitCornerOrEdge(r, svgPt(e)); if (!h) return;
+    if (h.corner !== undefined) { if (!deleteCorner(r, h.corner)) return; }
+    else { const a = r.pts[h.edge], b = r.pts[(h.edge + 1) % r.pts.length]; addCorner(r, h.edge, snapPt([a[0] + (b[0] - a[0]) * h.t, a[1] + (b[1] - a[1]) * h.t]), h.t); toast('Corner added. Drag it into place.'); }
+    H.drag = null; hcommit(); refreshPlan(); refreshPanel();
+  };
   svg.addEventListener('wheel', e => { e.preventDefault(); const f = e.deltaY > 0 ? 1.12 : 1 / 1.12, p = svgPt(e), vb = H.vb; vb.x = p[0] - (p[0] - vb.x) * f; vb.y = p[1] - (p[1] - vb.y) * f; vb.w *= f; vb.h *= f; refreshPlan(); }, { passive: false });
   R_keys();
 }
@@ -1269,6 +1291,8 @@ function R_keys() {
     if (location.hash.split('?')[0] !== '#/house' || H.mode !== 'plan' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
     if (e.key === 'Escape' && H.draw) { H.draw = null; refreshPlan(); }
     else if (e.key === 'Enter' && H.draw) closeDraw();
+    else if ((e.key === 'z' || e.key === 'Z') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); hUndo(); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && H.selStair) { e.preventDefault(); actions['h-delstair'](); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && H.sel) { e.preventDefault(); deleteRoom(H.sel); }
   };
   window.addEventListener('keydown', H.keyfn);
@@ -1279,22 +1303,84 @@ function closeDraw(fromDbl) {
   const lv = curLevel(); H.draw = null;
   if (d.kind === 'outline') { lv.outline = pts; H.selOutline = true; H.sel = null; toast('Outer walls saved'); }
   else { const r = { id: uid('hr_'), name: `Room ${lv.rooms.length + 1}`, type: 'finished', roomId: '', ceiling: null, pts, openings: [] }; lv.rooms.push(r); H.sel = r.id; H.selOutline = false; }
-  H.tool = 'select'; commit(); buildTools(); refreshPlan(); refreshPanel();
+  H.tool = 'select'; hcommit(); buildTools(); refreshPlan(); refreshPanel();
 }
 function addOpening(p) {
   const lv = curLevel(); let best = null, bd = H.vb.w / 25;
   lv.rooms.forEach(r => r.pts.forEach((a, i) => { const b = r.pts[(i + 1) % r.pts.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1; let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2; t = Math.max(0, Math.min(1, t)); const d = Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t)); if (d < bd) { bd = d; best = { r, i, t }; } }));
   if (!best) { toast('Click closer to a wall', 'bad'); return; }
-  (best.r.openings ||= []).push({ id: uid('op_'), kind: H.tool, edge: best.i, t: best.t, w: H.tool === 'door' ? 3 : 3.5 });
-  H.sel = best.r.id; commit(); refreshPlan(); refreshPanel();
+  (best.r.openings ||= []).push({ id: uid('op_'), kind: H.tool, edge: best.i, t: best.t, w: H.tool === 'door' ? 3 : H.tool === 'closet' ? 5 : 3.5 });
+  H.sel = best.r.id; hcommit(); refreshPlan(); refreshPanel();
 }
-function deleteRoom(id) { const lv = curLevel(); lv.rooms = lv.rooms.filter(r => r.id !== id); if (H.sel === id) H.sel = null; commit(); refreshPlan(); refreshPanel(); }
+function deleteRoom(id) { const lv = curLevel(); lv.rooms = lv.rooms.filter(r => r.id !== id); if (H.sel === id) H.sel = null; hcommit(); refreshPlan(); refreshPanel(); }
+
+
+/* ---------- stairs ---------- */
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]], DIRN = ['North (up the page)', 'East (right)', 'South (down the page)', 'West (left)'];
+function stairGeom(st) {
+  const d = DIRS[st.dir % 4], n = [-d[1], d[0]], hl = st.l / 2, hw = st.w / 2, c = [st.x, st.y];
+  const P = (a, b) => [c[0] + d[0] * a + n[0] * b, c[1] + d[1] * a + n[1] * b];
+  return { d, n, c, corners: [P(-hl, -hw), P(hl, -hw), P(hl, hw), P(-hl, hw)], P };
+}
+function stairSvg(st, u, sw) {
+  const g = stairGeom(st), on = H.selStair === st.id, col = st.up ? '#a78bfa' : '#f59e0b';
+  let o = `<polygon data-stair="${st.id}" points="${g.corners.map(p => p.join(',')).join(' ')}" fill="${col}" fill-opacity="${on ? .38 : .22}" stroke="${on ? '#fff' : col}" ${sw(on ? 1.8 : 1.3)} style="cursor:${H.tool === 'select' ? 'move' : 'crosshair'}"/>`;
+  const n = Math.max(2, st.steps | 0);
+  for (let k = 1; k < n; k++) { const a = g.P(-st.l / 2 + st.l * k / n, -st.w / 2), b = g.P(-st.l / 2 + st.l * k / n, st.w / 2); o += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col}" ${sw(.7)} opacity=".8" pointer-events="none"/>`; }
+  const a0 = g.P(-st.l * .32, 0), a1 = g.P(st.l * .32, 0), h1 = g.P(st.l * .32 - u * 1.2, u * .8), h2 = g.P(st.l * .32 - u * 1.2, -u * .8);
+  o += `<polyline points="${a0.join(',')} ${a1.join(',')}" fill="none" stroke="#fff" ${sw(1.4)} pointer-events="none"/><polyline points="${h1.join(',')} ${a1.join(',')} ${h2.join(',')}" fill="none" stroke="#fff" ${sw(1.4)} pointer-events="none"/>`;
+  [['left', -1], ['right', 1]].forEach(([k, sg]) => { if (st.rail === k || st.rail === 'both') { const a = g.P(-st.l / 2, sg * st.w / 2), b = g.P(st.l / 2, sg * st.w / 2); o += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#d6a461" ${sw(3.2)} stroke-linecap="butt" pointer-events="none"/>`; } });
+  o += `<text x="${st.x}" y="${st.y + u * 3.4}" text-anchor="middle" font-size="${u * 1.5}" font-weight="700" fill="var(--text)" pointer-events="none">${esc(st.name || 'Stairs')} ${st.up ? 'up' : 'down'}</text>`;
+  return o;
+}
+function curStair() { return (curLevel().stairs || []).find(x => x.id === H.selStair); }
+function stairCardHtml(lv, st) {
+  const opt = (v, l, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`;
+  return `<div class="card"><h4>${esc(st.name || 'Stairs')} <span class="right mute" style="text-transform:none">${(st.w * st.l).toFixed(1)} sq ft opening</span></h4>
+    <div class="form" style="grid-template-columns:1fr 1fr"><label class="f full">Name<input class="input" data-hf="s-name" value="${esc(st.name || '')}" placeholder="Stairs"></label>
+    <label class="f">Width<input class="input" data-hf="s-w" value="${fmtFt(st.w)}"></label>
+    <label class="f">Length (the run)<input class="input" data-hf="s-l" value="${fmtFt(st.l)}"></label>
+    <label class="f">Steps<input class="input" type="number" min="2" max="30" data-hf="s-steps" value="${st.steps}"></label>
+    <label class="f">They go<select class="input" data-hf="s-up">${opt('0', 'Down from this floor', st.up ? 1 : 0)}${opt('1', 'Up from this floor', st.up ? 1 : 0)}</select></label>
+    <label class="f full">Direction of travel<select class="input" data-hf="s-dir">${DIRN.map((n, i) => opt(i, n, st.dir)).join('')}</select></label>
+    <label class="f full">Half-wall or railing, looking the way you walk<select class="input" data-hf="s-rail">${opt('none', 'None', st.rail)}${opt('left', 'On the left', st.rail)}${opt('right', 'On the right', st.rail)}${opt('both', 'Both sides', st.rail)}</select></label></div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm" data-act="h-stairrot" data-d="1">↻ Turn right 90°</button><button class="btn sm" data-act="h-stairrot" data-d="3">↺ Turn left 90°</button><button class="btn danger sm" data-act="h-delstair">${ic('trash')} Delete stairs</button></div>
+    <p class="mute sm" style="margin:8px 0 0">Drag the stairs to move them. The arrow shows which way you walk. Stairs are drawn on top of a room and don't change its area, so leave the stairwell as a notch in the room if you want it left out of the square footage.</p></div>`;
+}
+actions['h-stairrot'] = el => { const st = curStair(); if (!st) return; st.dir = (st.dir + parseInt(el.dataset.d, 10)) % 4; hcommit(); refreshPlan(); refreshPanel(); };
+actions['h-delstair'] = () => { const lv = curLevel(); lv.stairs = (lv.stairs || []).filter(x => x.id !== H.selStair); H.selStair = null; hcommit(); refreshPlan(); refreshPanel(); };
+function placeStairs(p) {
+  const lv = curLevel(), st = { id: uid('st_'), name: 'Stairs', x: p[0], y: p[1], w: 4.33, l: 7.5, dir: 2, up: false, steps: 13, rail: 'none' };
+  (lv.stairs ||= []).push(st); H.selStair = st.id; H.sel = null; H.selOutline = false; H.tool = 'select'; hcommit(); buildTools(); refreshPlan(); refreshPanel();
+}
+/* ---------- corners ---------- */
+function deleteCorner(r, j) {
+  const n = r.pts.length; if (n <= 3) { toast('A room needs at least 3 corners', 'bad'); return false; }
+  r.pts.splice(j, 1); let dropped = 0;
+  r.openings = (r.openings || []).filter(o => { const e = o.edge; let k;
+    if (j === 0) { if (e === n - 1 || e === 0) { dropped++; return false; } k = e - 1; } else { if (e === j - 1 || e === j) { dropped++; return false; } k = e > j ? e - 1 : e; }
+    o.edge = k; return true; });
+  if (dropped) toast(`Corner removed (${dropped} door/window on its walls was removed too)`); else toast('Corner removed');
+  return true;
+}
+function addCorner(r, i, pt, t) {
+  r.pts.splice(i + 1, 0, pt);
+  (r.openings || []).forEach(o => { if (o.edge > i) o.edge++; else if (o.edge === i) { if (o.t < t) o.t = o.t / (t || 1); else { o.edge = i + 1; o.t = (o.t - t) / ((1 - t) || 1); } } });
+}
+function hitCornerOrEdge(r, p) {
+  const tol = H.vb.w / 45; let bc = null, bd = tol;
+  r.pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; bc = i; } });
+  if (bc !== null) return { corner: bc };
+  let be = null; bd = tol;
+  r.pts.forEach((a, i) => { const b = r.pts[(i + 1) % r.pts.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1; let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2; t = Math.max(.02, Math.min(.98, t)); const d = Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t)); if (d < bd) { bd = d; be = { edge: i, t }; } });
+  return be;
+}
 
 /* ---------- side panel ---------- */
 function refreshPanel() {
-  const p = $('#hPanel'); if (!p) return; const lv = curLevel(); const r = lv.rooms.find(x => x.id === H.sel);
+  const p = $('#hPanel'); if (!p) return; const lv = curLevel(); const r = lv.rooms.find(x => x.id === H.sel), st = (lv.stairs || []).find(x => x.id === H.selStair);
   p.innerHTML = `
-  ${r ? roomCardHtml(lv, r) : `<div class="card"><h4>${esc(lv.name)}</h4>
+  ${st ? stairCardHtml(lv, st) : r ? roomCardHtml(lv, r) : `<div class="card"><h4>${esc(lv.name)}</h4>
     <div class="form" style="grid-template-columns:1fr 1fr"><label class="f">Level name<input class="input" data-hf="lv-name" value="${esc(lv.name)}"></label><label class="f">Ceiling height (ft)<input class="input" type="number" step="0.25" min="5" max="20" data-hf="lv-ceil" value="${lv.ceiling}"></label></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:.9rem"><input type="checkbox" data-hf="lv-below" ${lv.below ? 'checked' : ''}> Below grade (basement)</label>
     ${lv.outline ? `<div class="sm" style="margin-top:10px">Outer walls: <b>${sq(polyArea(lv.outline), 1)}</b> <button class="btn ghost sm" data-act="h-rmoutline">Remove</button></div>` : `<p class="mute sm" style="margin:10px 0 0">Use <b>Draw outer walls</b> to trace the outside of the finished space. That gives the ANSI-style number.</p>`}
@@ -1319,21 +1405,24 @@ function roomCardHtml(lv, r) {
     <label class="f full">Linked inventory room<select class="input" data-hf="r-link"><option value="">— none —</option>${S.rooms.map(x => `<option value="${x.id}" ${r.roomId === x.id ? 'selected' : ''}>${x.icon} ${esc(x.name)}</option>`).join('')}</select></label></div>
     <div class="subh">Wall lengths <span class="right mute" style="text-transform:none;letter-spacing:0">perimeter ${fmtFt(per)}</span></div>
     <div class="form3" style="grid-template-columns:repeat(2,1fr)">${r.pts.map((p, i) => { const q = r.pts[(i + 1) % r.pts.length]; return `<label class="f">Wall ${i + 1}<input class="input" data-hf="r-edge" data-i="${i}" value="${fmtFt(Math.hypot(q[0] - p[0], q[1] - p[1]))}"></label>`; }).join('')}</div>
-    <p class="mute sm" style="margin:8px 0 0">Type feet and inches, like 12' 6" or 12.5, then press Enter.</p>
-    ${(r.openings || []).length ? `<div class="subh">Doors &amp; windows</div>${r.openings.map(o => `<div class="task"><span>${o.kind === 'door' ? '🚪 Door' : '🪟 Window'} on wall ${o.edge + 1}</span><input class="input" style="width:80px;margin-left:auto" data-hf="o-w" data-id="${o.id}" value="${fmtFt(o.w)}"><button class="btn ghost sm" data-act="h-delop" data-id="${o.id}">${ic('x')}</button></div>`).join('')}` : ''}
+    <p class="mute sm" style="margin:8px 0 0">Type feet and inches, like 12' 6" or 12.5, then press Enter. Type 0 to remove a wall (its corner is deleted). Double-click a corner to delete it, or double-click a wall to add one.</p>
+    ${(r.openings || []).length ? `<div class="subh">Doors &amp; windows</div>${r.openings.map(o => `<div class="task"><span>${o.kind === 'door' ? '🚪 Door' : o.kind === 'closet' ? '🚪 Closet door' : '🪟 Window'} on wall ${o.edge + 1}</span><input class="input" style="width:80px;margin-left:auto" data-hf="o-w" data-id="${o.id}" value="${fmtFt(o.w)}"><button class="btn ghost sm" data-act="h-delop" data-id="${o.id}">${ic('x')}</button></div>`).join('')}` : ''}
     ${r.roomId ? `<div class="sm mute" style="margin-top:12px">${inv.length} inventory item${inv.length === 1 ? '' : 's'} here · ${money(sum(inv.map(i => i.price)))}</div>` : ''}
     <div class="subh">Turn this room</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="h-rot" data-s="room" data-d="ccw">↺ Turn left 90°</button><button class="btn sm" data-act="h-rot" data-s="room" data-d="cw">↻ Turn right 90°</button><button class="btn sm" data-act="h-flip" data-s="room" data-a="x">⇋ Mirror left–right</button><button class="btn sm" data-act="h-flip" data-s="room" data-a="y">⇵ Flip top–bottom</button></div>
     <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">${r.roomId ? `<a class="btn sm" href="#/rooms3d?room=${r.roomId}">${ic('cube')} Arrange items</a>` : ''}<button class="btn danger sm" data-act="h-delroom">${ic('trash')} Delete room</button></div></div>`;
 }
 document.addEventListener('change', e => {
-  const el = e.target.closest?.('[data-hf]'); if (!el || !$('#hPanel')) return; const lv = curLevel(), r = lv.rooms.find(x => x.id === H.sel), k = el.dataset.hf, v = el.value;
+  const el = e.target.closest?.('[data-hf]'); if (!el || !$('#hPanel')) return; const lv = curLevel(), r = lv.rooms.find(x => x.id === H.sel), st = curStair(), k = el.dataset.hf, v = el.value;
   if (k === 'lv-name') lv.name = v.trim() || lv.name; else if (k === 'lv-ceil') lv.ceiling = Math.max(5, parseFloat(v) || 8); else if (k === 'lv-below') lv.below = el.checked;
   else if (r && k === 'r-name') r.name = v.trim() || r.name; else if (r && k === 'r-type') r.type = v; else if (r && k === 'r-ceil') r.ceiling = v === '' ? null : parseFloat(v);
   else if (r && k === 'r-link') r.roomId = v;
+  else if (r && k === 'r-edge' && /^\s*0+(\.0+)?\s*(ft|feet|'|")?\s*$/.test(v)) { if (!deleteCorner(r, (+el.dataset.i + 1) % r.pts.length)) { refreshPanel(); return; } }
+  else if (st && k === 's-name') st.name = v.trim(); else if (st && (k === 's-w' || k === 's-l')) { const L = parseFeet(v); if (isNaN(L) || L < 1) { toast('Could not read that length', 'bad'); refreshPanel(); return; } st[k === 's-w' ? 'w' : 'l'] = L; }
+  else if (st && k === 's-steps') st.steps = Math.max(2, Math.min(30, parseInt(v, 10) || 13)); else if (st && k === 's-up') st.up = v === '1'; else if (st && k === 's-dir') st.dir = parseInt(v, 10); else if (st && k === 's-rail') st.rail = v;
   else if (r && k === 'r-edge') { const L = parseFeet(v); if (isNaN(L) || L < .25) { toast('Could not read that length', 'bad'); refreshPanel(); return; } setEdge(r, +el.dataset.i, L); }
   else if (r && k === 'o-w') { const o = r.openings.find(x => x.id === el.dataset.id), w = parseFeet(v); if (o && !isNaN(w)) o.w = Math.max(.5, w); }
-  commit(); if (k === 'lv-name') { renderPlan(); return; } refreshPlan(); refreshPanel();
+  hcommit(); if (k === 'lv-name') { renderPlan(); return; } refreshPlan(); refreshPanel();
 });
 function setEdge(r, i, L) {
   const n = r.pts.length, a = r.pts[i], b = r.pts[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], delta = L - len;
@@ -1350,14 +1439,14 @@ function xformShapes(scope, fn, mirror) {
     if (mirror) { r.pts.reverse(); (r.openings || []).forEach(o => { o.edge = (n - 2 - o.edge + 2 * n) % n; o.t = 1 - o.t; }); }
   });
   if (scope !== 'room' && lv.outline) { lv.outline = lv.outline.map(mv); if (mirror) lv.outline.reverse(); }
-  commit(); refreshPlan(); refreshPanel();
+  hcommit(); refreshPlan(); refreshPanel();
 }
 actions['h-rot'] = el => xformShapes(el.dataset.s, el.dataset.d === 'cw' ? (x, y) => [-y, x] : (x, y) => [y, -x], false);
 actions['h-flip'] = el => xformShapes(el.dataset.s, el.dataset.a === 'x' ? (x, y) => [-x, y] : (x, y) => [x, -y], true);
 actions['h-delroom'] = async () => { const r = curLevel().rooms.find(x => x.id === H.sel); if (r && await confirmBox(`Delete “${r.name}”?`)) deleteRoom(r.id); };
-actions['h-delop'] = el => { const r = curLevel().rooms.find(x => x.id === H.sel); r.openings = r.openings.filter(o => o.id !== el.dataset.id); commit(); refreshPlan(); refreshPanel(); };
-actions['h-rmoutline'] = () => { curLevel().outline = null; H.selOutline = false; commit(); refreshPlan(); refreshPanel(); };
-actions['h-dellevel'] = async () => { const lv = curLevel(); if (S.house.levels.length < 2) { toast('Keep at least one level', 'bad'); return; } if (!(await confirmBox(`Delete “${lv.name}” and its ${lv.rooms.length} rooms?`))) return; S.house.levels = S.house.levels.filter(l => l.id !== lv.id); H.level = null; commit(); renderHouse(); };
+actions['h-delop'] = el => { const r = curLevel().rooms.find(x => x.id === H.sel); r.openings = r.openings.filter(o => o.id !== el.dataset.id); hcommit(); refreshPlan(); refreshPanel(); };
+actions['h-rmoutline'] = () => { curLevel().outline = null; H.selOutline = false; hcommit(); refreshPlan(); refreshPanel(); };
+actions['h-dellevel'] = async () => { const lv = curLevel(); if (S.house.levels.length < 2) { toast('Keep at least one level', 'bad'); return; } if (!(await confirmBox(`Delete “${lv.name}” and its ${lv.rooms.length} rooms?`))) return; S.house.levels = S.house.levels.filter(l => l.id !== lv.id); H.level = null; hcommit(); renderHouse(); };
 actions['h-walk'] = () => {
   const lv = curLevel(), name = $('#hWalkName').value.trim() || `Room ${lv.rooms.length + 1}`, lines = $('#hWalk').value.split('\n').map(t => t.trim()).filter(Boolean);
   if (!lines.length) { toast('Enter at least three walls', 'bad'); return; }
@@ -1373,7 +1462,7 @@ actions['h-walk'] = () => {
   const bb = bboxOf(lv.rooms.map(r => r.pts)), ox = bb ? bb.x1 + 2 : 0, oy = bb ? bb.y0 : 0;
   const type = /garage/i.test(name) ? 'garage' : /porch|deck|patio/i.test(name) ? 'outdoor' : /storage|utility|mechanical|crawl|attic/i.test(name) ? 'unfinished' : 'finished';
   const r = { id: uid('hr_'), name, type, roomId: (S.rooms.find(z => z.name.toLowerCase() === name.toLowerCase()) || {}).id || '', ceiling: null, pts: pts.map(p => [p[0] + ox, p[1] + oy]), openings: [] };
-  lv.rooms.push(r); H.sel = r.id; commit(); fitPlan(); refreshPlan(); refreshPanel();
+  lv.rooms.push(r); H.sel = r.id; hcommit(); fitPlan(); refreshPlan(); refreshPanel();
   toast(gap >= .05 ? `Room added. The last wall was closed with a ${fmtFt(gap)} line.` : `${name} added: ${polyArea(r.pts).toFixed(1)} sq ft`);
 };
 actions['h-bulk'] = () => {
@@ -1386,7 +1475,7 @@ actions['h-bulk'] = () => {
     const gt = /garage/i.test(name) ? 'garage' : /porch|deck|patio/i.test(name) ? 'outdoor' : /storage|utility|mechanical|crawl|attic/i.test(name) ? 'unfinished' : type; const r = { id: uid('hr_'), name, type: gt, roomId: (S.rooms.find(z => z.name.toLowerCase() === name.toLowerCase()) || {}).id || '', ceiling: null, pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], openings: [] };
     lv.rooms.push(r); x += w + 1; rowH = Math.max(rowH, h); added++; H.sel = r.id;
   }
-  if (added) { commit(); fitPlan(); refreshPlan(); refreshPanel(); toast(`${added} room${added > 1 ? 's' : ''} added. Drag them into place.`); }
+  if (added) { hcommit(); fitPlan(); refreshPlan(); refreshPanel(); toast(`${added} room${added > 1 ? 's' : ''} added. Drag them into place.`); }
 };
 
 /* ---------- 3D house ---------- */
@@ -1443,6 +1532,13 @@ function buildHouseScene() {
       const m = new T.Mesh(geo, new T.MeshStandardMaterial({ color: HT[r.type][1], side: T.DoubleSide, roughness: .9, emissive: HR.selRoom === r.id ? 0x2dd4bf : 0x000000, emissiveIntensity: HR.selRoom === r.id ? .55 : 0, transparent: true, opacity: .92 }));
       m.position.y = .02; m.userData.room = r.id; lg.add(m); HR.floors.push(m);
     });
+    (lv.stairs || []).forEach(st => {
+      const g = stairGeom(st), n = Math.max(2, st.steps | 0), rise = (st.up ? 1 : -1) * (lv.ceiling || 8) / n * .95, run = st.l / n, ang = Math.atan2(g.d[1], g.d[0]);
+      const mat = new T.MeshStandardMaterial({ color: st.up ? 0xa78bfa : 0xf59e0b, roughness: .8 });
+      for (let k = 0; k < n; k++) { const hgt = Math.abs(rise) * (k + 1), c = g.P(-st.l / 2 + run * (k + .5), 0);
+        const m = new T.Mesh(new T.BoxGeometry(run, st.up ? hgt : .25, st.w), mat); m.position.set(c[0], st.up ? hgt / 2 : -Math.abs(rise) * (k + 1) + .12, c[1]); m.rotation.y = -ang; lg.add(m); }
+      [['left', -1], ['right', 1]].forEach(([k, sg]) => { if (st.rail === k || st.rail === 'both') { const c = g.P(0, sg * (st.w / 2 + .1)), m = new T.Mesh(new T.BoxGeometry(st.l, 3.4, .35), new T.MeshStandardMaterial({ color: 0xd6a461, roughness: .8 })); m.position.set(c[0], 1.7, c[1]); m.rotation.y = -ang; lg.add(m); } });
+    });
     if (!H.walls) return;
     const segs = new Map(), key = (a, b) => { const f = n => Math.round(n * 50) / 50; const A = [f(a[0]), f(a[1])], B = [f(b[0]), f(b[1])]; return (A[0] < B[0] || (A[0] === B[0] && A[1] <= B[1])) ? [A, B] : [B, A]; };
     lv.rooms.forEach(r => r.pts.forEach((a, i) => {
@@ -1452,7 +1548,7 @@ function buildHouseScene() {
     const h = lv.ceiling, wallMat = new T.MeshStandardMaterial({ color: getCfg().theme === 'light' ? 0xdfe6f3 : 0x9fb2d4, transparent: true, opacity: .5, depthWrite: false, roughness: 1 });
     segs.forEach(s => {
       const dx = s.B[0] - s.A[0], dz = s.B[1] - s.A[1], len = Math.hypot(dx, dz), sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(len, 0); sh.lineTo(len, h); sh.lineTo(0, h); sh.closePath();
-      s.ops.forEach(o => { const u0 = Math.max(.15, o.c - o.w / 2), u1 = Math.min(len - .15, o.c + o.w / 2), v0 = o.kind === 'door' ? .02 : 3, v1 = Math.min(h - .3, o.kind === 'door' ? 6.7 : 6.5); if (u1 - u0 < .3 || v1 <= v0) return; const p = new T.Path(); p.moveTo(u0, v0); p.lineTo(u1, v0); p.lineTo(u1, v1); p.lineTo(u0, v1); p.closePath(); sh.holes.push(p); });
+      s.ops.forEach(o => { const u0 = Math.max(.15, o.c - o.w / 2), u1 = Math.min(len - .15, o.c + o.w / 2), v0 = o.kind === 'window' ? 3 : .02, v1 = Math.min(h - .3, o.kind === 'window' ? 6.5 : 6.7); if (u1 - u0 < .3 || v1 <= v0) return; const p = new T.Path(); p.moveTo(u0, v0); p.lineTo(u1, v0); p.lineTo(u1, v1); p.lineTo(u0, v1); p.closePath(); sh.holes.push(p); });
       const geo = new T.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false }); geo.translate(0, 0, -th / 2);
       const w = new T.Mesh(geo, wallMat); w.position.set(s.A[0], 0, s.A[1]); w.rotation.y = Math.atan2(-dz, dx); lg.add(w);
       const ed = new T.LineSegments(new T.EdgesGeometry(geo, 40), new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .25 })); ed.position.copy(w.position); ed.rotation.copy(w.rotation); lg.add(ed);
